@@ -1,10 +1,20 @@
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from aiofordconnect import DepartureSchedules, Metrics, Telemetry, VehicleWheel
+from aiofordconnect import (
+    DepartureSchedules,
+    LockStatus,
+    Metrics,
+    OpenStatus,
+    Telemetry,
+    TirePressureSystemStatus,
+    VehicleWheel,
+)
+from aiofordconnect.models import AJAR, LOCKED, TIRE_PRESSURE_PROBLEM
 
 from .conftest import load_fixture
 
@@ -255,3 +265,17 @@ def test_departures_agree_with_next_departure(now: datetime) -> None:
         for departure in _schedules().departures(now, now + timedelta(days=8))
         if departure > now
     )
+
+
+@pytest.mark.parametrize(
+    ("table", "statuses"),
+    [
+        (LOCKED, LockStatus),
+        (AJAR, OpenStatus),
+        (TIRE_PRESSURE_PROBLEM, TirePressureSystemStatus),
+    ],
+)
+def test_state_tables_cover_every_status(
+    table: dict[StrEnum, bool | None], statuses: type[StrEnum]
+) -> None:
+    assert table.keys() == set(statuses)

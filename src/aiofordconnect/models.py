@@ -306,7 +306,7 @@ class DepartureSchedule(DataClassDictMixin):
             return None
         return self.schedule.weekly_schedule.next_occurrence(now)
 
-    def departures(self, start: datetime, end: datetime) -> Iterator[datetime]:
+    def _departures(self, start: datetime, end: datetime) -> Iterator[datetime]:
         """Yield this slot's departures from start up to end."""
         if (
             self.schedule_status is OnOffStatus.ON
@@ -349,14 +349,14 @@ class DepartureSchedules(DataClassDictMixin):
         )
 
     def departures(self, start: datetime, end: datetime) -> list[datetime]:
-        """Return every departure from start up to end, in start's zone."""
+        """Return each departure from start up to end, deduplicated, sorted."""
         if self.feature_status is not OnOffStatus.ON:
             return []
         return sorted(
             {
                 departure
                 for schedule in self._schedules()
-                for departure in schedule.departures(start, end)
+                for departure in schedule._departures(start, end)
             }
         )
 
@@ -455,7 +455,7 @@ class Metrics(DataClassDictMixin):
         """Return whether all doors are locked, None if not reported."""
         return next(
             (
-                LOCKED.get(lock.value)
+                LOCKED[lock.value]
                 for lock in self.door_lock_status
                 if lock.vehicle_door is VehicleDoor.ALL_DOORS
             ),
@@ -465,7 +465,7 @@ class Metrics(DataClassDictMixin):
     @property
     def any_door_open(self) -> bool | None:
         """Return whether any door is ajar, None if none is reported."""
-        return _any(AJAR.get(door.value) for door in self.door_status)
+        return _any(AJAR[door.value] for door in self.door_status)
 
     @property
     def any_window_open(self) -> bool | None:
@@ -476,22 +476,34 @@ class Metrics(DataClassDictMixin):
     def tire_pressure_problem(self) -> bool | None:
         """Return whether the tire monitor reports a problem."""
         return _any(
-            TIRE_PRESSURE_PROBLEM.get(status.value)
+            TIRE_PRESSURE_PROBLEM[status.value]
             for status in self.tire_pressure_system_status
         )
 
 
-LOCKED = {
+LOCKED: dict[LockStatus, bool | None] = {
+    LockStatus.UNKNOWN: None,
     LockStatus.LOCKED: True,
-    LockStatus.DOUBLE_LOCKED: True,
     LockStatus.UNLOCKED: False,
+    LockStatus.DOUBLE_LOCKED: True,
+    LockStatus.NO_LOCKABLE_DEVICE: None,
+    LockStatus.UNRECOGNIZED: None,
 }
-AJAR = {OpenStatus.AJAR: True, OpenStatus.CLOSED: False}
-TIRE_PRESSURE_PROBLEM = {
+AJAR: dict[OpenStatus, bool | None] = {
+    OpenStatus.UNKNOWN: None,
+    OpenStatus.CLOSED: False,
+    OpenStatus.AJAR: True,
+    OpenStatus.UNRECOGNIZED: None,
+}
+TIRE_PRESSURE_PROBLEM: dict[TirePressureSystemStatus, bool | None] = {
+    TirePressureSystemStatus.UNKNOWN: None,
+    TirePressureSystemStatus.UNSUPPORTED: None,
     TirePressureSystemStatus.NORMAL_OPERATION: False,
-    TirePressureSystemStatus.LOW_TIRE_PRESSURE: True,
+    TirePressureSystemStatus.NOT_TRAINED: None,
     TirePressureSystemStatus.SYSTEM_FAULT: True,
     TirePressureSystemStatus.SENSOR_FAULT: True,
+    TirePressureSystemStatus.LOW_TIRE_PRESSURE: True,
+    TirePressureSystemStatus.UNRECOGNIZED: None,
 }
 
 
