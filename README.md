@@ -1,0 +1,86 @@
+# aiofordconnect
+
+Asynchronous client for Ford's
+[Connect Query API](https://developer.ford.com/apis/fordconnect-query), with
+typed models. It was written to back a Home Assistant integration but works
+from any asyncio code. Fully typed (`mypy --strict`, ships `py.typed`) and
+tested to 100% branch coverage.
+
+> [!NOTE]
+> Checked against one vehicle: a 2027 Ford Puma Gen-E in the EU region.
+
+## What it reads
+
+The API is read-only and takes no VIN: an access token is bound to the one
+vehicle its owner consented to.
+
+- `async_get_vehicle()` reads `/garage`: VIN, make, model, model year, engine
+  type, color and nickname.
+- `async_get_telemetry()` reads `/telemetry`: state of charge, range, charging
+  and plug state, charger output, 12 V battery, odometer, outside temperature,
+  door locks, doors, hood, windows, tire pressures, position and the departure
+  schedule. Every value carries the time the vehicle reported it.
+
+Values newer than this library map to `UNRECOGNIZED` instead of failing the
+whole response.
+
+## Authentication
+
+The library does no OAuth itself. Subclass `AbstractAuth` and return a valid
+access token; the caller owns token refresh.
+
+```python
+import asyncio
+
+from aiohttp import ClientSession
+
+from aiofordconnect import AbstractAuth, FordConnect
+
+
+class MyAuth(AbstractAuth):
+    async def async_get_access_token(self) -> str:
+        return "..."
+
+
+async def main() -> None:
+    async with ClientSession() as session:
+        client = FordConnect(MyAuth(session))
+        telemetry = await client.async_get_telemetry()
+        print(telemetry.metrics.xev_battery_state_of_charge)
+
+
+asyncio.run(main())
+```
+
+Errors are `FordConnectAuthenticationError` (401 or 403),
+`FordConnectRateLimitError` (429), `FordConnectConnectionError` (network or
+timeout) and `FordConnectError` for anything else, including a response the
+models cannot read.
+
+## Next departure
+
+`DepartureSchedules.next_departure(now)` returns the next departure from the
+slots switched on in the FordPass app, or `None` while departure times are off.
+Ford stores the slots in the vehicle's local time, so pass `now` in the
+vehicle's time zone.
+
+The spec puts slots in `departureSchedules`; the Puma reports them under
+`departureLocations[].departureSchedules`. Both are read.
+
+## Checking a real vehicle
+
+```bash
+FORD_ACCESS_TOKEN=... uv run script/query.py
+```
+
+It only reads, and prints the parsed vehicle, telemetry and next departure.
+
+## Development
+
+```bash
+uv sync
+uv run ruff format --check . && uv run ruff check . && uv run mypy
+uv run pytest
+```
+
+See [RELEASING.md](RELEASING.md) for releases.

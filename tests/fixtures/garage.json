@@ -1,0 +1,14 @@
+{
+  "vin": "WF0FXXTESTVIN0001",
+  "nickName": "Puma",
+  "vehicleType": "2027 Puma",
+  "color": "GREY",
+  "modelName": "Puma Gen-E",
+  "modelCode": "XXXX",
+  "modelYear": "2027",
+  "tcuEnabled": 1,
+  "make": "Ford",
+  "engineType": "BEV",
+  "ngSdnManaged": true,
+  "vehicleAuthorizationIndicator": 1
+}
