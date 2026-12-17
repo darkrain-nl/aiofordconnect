@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from enum import StrEnum
 
-from .models import Metrics, Powertrain, Telemetry, Vehicle
+from .models import Metrics, Powertrain, Telemetry, Vehicle, VehicleWheel
 
 
 class Feature(StrEnum):
@@ -59,6 +59,22 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
     ),
     Feature.POSITION: lambda metrics: metrics.position is not None,
 }
+
+
+NOT_WHEELS = {
+    VehicleWheel.UNKNOWN_WHEEL,
+    VehicleWheel.SYSTEM,
+    VehicleWheel.UNRECOGNIZED,
+}
+
+
+def supported_wheels(telemetry: Telemetry) -> set[VehicleWheel]:
+    """Return the wheels the vehicle reports a tire pressure for."""
+    return {
+        tire.vehicle_wheel
+        for tire in telemetry.metrics.tire_pressure
+        if tire.vehicle_wheel not in NOT_WHEELS
+    }
 
 
 def supported_features(vehicle: Vehicle, telemetry: Telemetry) -> set[Feature]:

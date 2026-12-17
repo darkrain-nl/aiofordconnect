@@ -9,6 +9,7 @@ from aiofordconnect import (
     OnOffStatus,
     PlugStatus,
     Telemetry,
+    Vehicle,
     Window,
 )
 
@@ -152,3 +153,9 @@ def test_no_next_departure(schedules: DepartureSchedules) -> None:
 
 def test_feature_status_defaults_to_unknown() -> None:
     assert DepartureSchedules.from_dict({}).feature_status is OnOffStatus.UNKNOWN
+
+
+def test_display_name_prefers_nickname() -> None:
+    assert (
+        Vehicle.from_dict({**load_fixture("garage.json"), "nickName": "Geeltje"})
+    ).display_name == "Geeltje"

@@ -446,6 +446,37 @@ class Metrics(DataClassDictMixin):
         return remaining.update_time + timedelta(minutes=remaining.value)
 
     @property
+    def hood_open(self) -> bool | None:
+        """Return whether the hood is ajar, None if not reported."""
+        if self.hood_status is None:
+            return None
+        return AJAR[self.hood_status.value]
+
+    @property
+    def is_plugged_in(self) -> bool | None:
+        """Return whether a charging cable is plugged in."""
+        if self.xev_plug_charger_status is None:
+            return None
+        return PLUGGED_IN[self.xev_plug_charger_status.value]
+
+    @property
+    def departure_schedules(self) -> DepartureSchedules | None:
+        """Return the departure times set in the FordPass app."""
+        if (
+            self.configurations is None
+            or self.configurations.xev_departure_schedules_setting is None
+        ):
+            return None
+        return self.configurations.xev_departure_schedules_setting.value
+
+    @property
+    def location(self) -> Location | None:
+        """Return the vehicle's last GPS coordinates."""
+        if self.position is None:
+            return None
+        return self.position.value.location
+
+    @property
     def tire_pressures(self) -> dict[VehicleWheel, TirePressure]:
         """Return the tire pressure of each reported wheel."""
         return {tire.vehicle_wheel: tire for tire in self.tire_pressure}
@@ -495,6 +526,12 @@ AJAR: dict[OpenStatus, bool | None] = {
     OpenStatus.AJAR: True,
     OpenStatus.UNRECOGNIZED: None,
 }
+PLUGGED_IN: dict[PlugStatus, bool | None] = {
+    PlugStatus.UNKNOWN: None,
+    PlugStatus.DISCONNECTED: False,
+    PlugStatus.CONNECTED: True,
+    PlugStatus.UNRECOGNIZED: None,
+}
 TIRE_PRESSURE_PROBLEM: dict[TirePressureSystemStatus, bool | None] = {
     TirePressureSystemStatus.UNKNOWN: None,
     TirePressureSystemStatus.UNSUPPORTED: None,
@@ -538,3 +575,8 @@ class Vehicle(DataClassDictMixin):
     def powertrain(self) -> Powertrain:
         """Return the powertrain, UNKNOWN for an engine type not seen yet."""
         return ENGINE_TYPES.get(self.engine_type, Powertrain.UNKNOWN)
+
+    @property
+    def display_name(self) -> str:
+        """Return the owner's nickname, else make and model."""
+        return self.nick_name or f"{self.make} {self.model_name}"

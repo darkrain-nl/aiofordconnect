@@ -2,13 +2,14 @@
 
 from .auth import AbstractAuth
 from .client import FordConnect
+from .consent import consent_expires
 from .exceptions import (
     FordConnectAuthenticationError,
     FordConnectConnectionError,
     FordConnectError,
     FordConnectRateLimitError,
 )
-from .features import Feature, supported_features
+from .features import Feature, supported_features, supported_wheels
 from .models import (
     ChargeDisplayStatus,
     Configurations,
@@ -78,5 +79,7 @@ __all__ = [
     "WeeklySchedule",
     "Window",
     "WindowRange",
+    "consent_expires",
     "supported_features",
+    "supported_wheels",
 ]

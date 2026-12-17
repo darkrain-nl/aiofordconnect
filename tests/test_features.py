@@ -5,7 +5,9 @@ from aiofordconnect import (
     Powertrain,
     Telemetry,
     Vehicle,
+    VehicleWheel,
     supported_features,
+    supported_wheels,
 )
 from aiofordconnect.features import REPORTED
 
@@ -90,3 +92,35 @@ def test_either_metric_is_enough(removed: str, feature: Feature) -> None:
 
 def test_every_feature_has_a_reported_check() -> None:
     assert REPORTED.keys() == set(Feature)
+
+
+def test_supported_wheels() -> None:
+    assert supported_wheels(Telemetry.from_dict(load_fixture("telemetry.json"))) == {
+        VehicleWheel.FRONT_LEFT,
+        VehicleWheel.FRONT_RIGHT,
+        VehicleWheel.REAR_LEFT,
+        VehicleWheel.REAR_RIGHT,
+    }
+
+
+def test_supported_wheels_skips_non_wheels() -> None:
+    assert (
+        supported_wheels(
+            Telemetry.from_dict(
+                {
+                    "updateTime": "2026-12-16T17:01:42Z",
+                    "metrics": {
+                        "tirePressure": [
+                            {
+                                "updateTime": "2026-12-15T12:55:06Z",
+                                "value": 250.0,
+                                "vehicleWheel": wheel,
+                            }
+                            for wheel in ("UNKNOWN_WHEEL", "SYSTEM", "SPARE")
+                        ]
+                    },
+                }
+            )
+        )
+        == set()
+    )

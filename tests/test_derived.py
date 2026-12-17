@@ -7,14 +7,16 @@ import pytest
 
 from aiofordconnect import (
     DepartureSchedules,
+    Location,
     LockStatus,
     Metrics,
     OpenStatus,
+    PlugStatus,
     Telemetry,
     TirePressureSystemStatus,
     VehicleWheel,
 )
-from aiofordconnect.models import AJAR, LOCKED, TIRE_PRESSURE_PROBLEM
+from aiofordconnect.models import AJAR, LOCKED, PLUGGED_IN, TIRE_PRESSURE_PROBLEM
 
 from .conftest import load_fixture
 
@@ -272,6 +274,7 @@ def test_departures_agree_with_next_departure(now: datetime) -> None:
     [
         (LOCKED, LockStatus),
         (AJAR, OpenStatus),
+        (PLUGGED_IN, PlugStatus),
         (TIRE_PRESSURE_PROBLEM, TirePressureSystemStatus),
     ],
 )
@@ -279,3 +282,50 @@ def test_state_tables_cover_every_status(
     table: dict[StrEnum, bool | None], statuses: type[StrEnum]
 ) -> None:
     assert table.keys() == set(statuses)
+
+
+@pytest.mark.parametrize(
+    ("hood", "expected"),
+    [(None, False), (_status("AJAR"), True), (_status("UNKNOWN"), None)],
+    ids=["sample_closed", "ajar", "unknown"],
+)
+def test_hood_open(hood: dict[str, str] | None, expected: bool | None) -> None:
+    assert (_metrics() if hood is None else _metrics(hoodStatus=hood)).hood_open is (
+        expected
+    )
+
+
+def test_hood_not_reported() -> None:
+    assert _metrics(hoodStatus=None).hood_open is None
+
+
+@pytest.mark.parametrize(
+    ("plug", "expected"),
+    [
+        (None, True),
+        (_status("DISCONNECTED"), False),
+        (_status("UNRECOGNIZED"), None),
+    ],
+    ids=["sample_connected", "disconnected", "unrecognized"],
+)
+def test_is_plugged_in(plug: dict[str, str] | None, expected: bool | None) -> None:
+    assert (
+        _metrics() if plug is None else _metrics(xevPlugChargerStatus=plug)
+    ).is_plugged_in is expected
+
+
+def test_plug_not_reported() -> None:
+    assert _metrics(xevPlugChargerStatus=None).is_plugged_in is None
+
+
+def test_departure_schedules_and_location() -> None:
+    assert _metrics().departure_schedules == _schedules()
+    assert _metrics().location == Location(lat=52.3731, lon=4.8922, alt=2.0)
+
+
+def test_departure_schedules_and_location_not_reported() -> None:
+    assert _metrics(configurations=None).departure_schedules is None
+    assert (
+        _metrics(configurations={"remoteStartRunDurationSetting": {}})
+    ).departure_schedules is None
+    assert _metrics(position=None).location is None
