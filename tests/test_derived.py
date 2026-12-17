@@ -34,10 +34,8 @@ def _metrics(**changes: Any) -> Metrics:
 
 
 def _schedules(**changes: Any) -> DepartureSchedules:
-    configurations = _metrics(**changes).configurations
-    assert configurations is not None
-    assert (setting := configurations.xev_departure_schedules_setting) is not None
-    return setting.value
+    assert (schedules := _metrics(**changes).departure_schedules) is not None
+    return schedules
 
 
 def _status(value: str, **extra: str) -> dict[str, str]:
@@ -211,12 +209,12 @@ def test_no_departures_while_feature_off() -> None:
     telemetry["metrics"]["configurations"]["xevDepartureSchedulesSetting"]["value"][
         "departureScheduleFeatureStatus"
     ] = "OFF"
-    configurations = Telemetry.from_dict(telemetry).metrics.configurations
-    assert configurations is not None
-    assert (setting := configurations.xev_departure_schedules_setting) is not None
+    assert (
+        schedules := Telemetry.from_dict(telemetry).metrics.departure_schedules
+    ) is not None
 
     assert (
-        setting.value.departures(
+        schedules.departures(
             datetime(2026, 12, 17, tzinfo=AMSTERDAM),
             datetime(2026, 12, 24, tzinfo=AMSTERDAM),
         )

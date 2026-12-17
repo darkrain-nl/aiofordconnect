@@ -448,33 +448,32 @@ class Metrics(DataClassDictMixin):
     @property
     def hood_open(self) -> bool | None:
         """Return whether the hood is ajar, None if not reported."""
-        if self.hood_status is None:
+        if (hood := self.hood_status) is None:
             return None
-        return AJAR[self.hood_status.value]
+        return AJAR[hood.value]
 
     @property
     def is_plugged_in(self) -> bool | None:
         """Return whether a charging cable is plugged in."""
-        if self.xev_plug_charger_status is None:
+        if (plug := self.xev_plug_charger_status) is None:
             return None
-        return PLUGGED_IN[self.xev_plug_charger_status.value]
+        return PLUGGED_IN[plug.value]
 
     @property
     def departure_schedules(self) -> DepartureSchedules | None:
         """Return the departure times set in the FordPass app."""
-        if (
-            self.configurations is None
-            or self.configurations.xev_departure_schedules_setting is None
-        ):
+        if (configurations := self.configurations) is None or (
+            setting := configurations.xev_departure_schedules_setting
+        ) is None:
             return None
-        return self.configurations.xev_departure_schedules_setting.value
+        return setting.value
 
     @property
     def location(self) -> Location | None:
         """Return the vehicle's last GPS coordinates."""
-        if self.position is None:
+        if (position := self.position) is None:
             return None
-        return self.position.value.location
+        return position.value.location
 
     @property
     def tire_pressures(self) -> dict[VehicleWheel, TirePressure]:

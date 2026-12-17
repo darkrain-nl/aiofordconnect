@@ -25,12 +25,10 @@ async def main() -> None:
         pprint(await client.async_get_vehicle())
         telemetry = await client.async_get_telemetry()
         pprint(telemetry)
-        if (configurations := telemetry.metrics.configurations) and (
-            setting := configurations.xev_departure_schedules_setting
-        ):
+        if (schedules := telemetry.metrics.departure_schedules) is not None:
             print(
                 "Next departure:",
-                setting.value.next_departure(datetime.now().astimezone()),
+                schedules.next_departure(datetime.now().astimezone()),
             )
 
 

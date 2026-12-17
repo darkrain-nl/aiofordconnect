@@ -124,3 +124,12 @@ def test_supported_wheels_skips_non_wheels() -> None:
         )
         == set()
     )
+
+
+def test_position_without_coordinates_is_not_supported() -> None:
+    telemetry = load_fixture("telemetry.json")
+    telemetry["metrics"]["position"]["value"] = {}
+
+    assert Feature.POSITION not in supported_features(
+        _vehicle("BEV"), Telemetry.from_dict(telemetry)
+    )

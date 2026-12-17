@@ -38,10 +38,7 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
         metrics.xev_battery_charge_display_status is not None
         or metrics.xev_plug_charger_status is not None
     ),
-    Feature.DEPARTURE_SCHEDULE: lambda metrics: (
-        metrics.configurations is not None
-        and metrics.configurations.xev_departure_schedules_setting is not None
-    ),
+    Feature.DEPARTURE_SCHEDULE: lambda metrics: metrics.departure_schedules is not None,
     Feature.LOW_VOLTAGE_BATTERY: lambda metrics: (
         metrics.battery_state_of_charge is not None
         or metrics.battery_voltage is not None
@@ -57,7 +54,7 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
     Feature.TIRE_PRESSURE: lambda metrics: bool(
         metrics.tire_pressure_system_status or metrics.tire_pressure
     ),
-    Feature.POSITION: lambda metrics: metrics.position is not None,
+    Feature.POSITION: lambda metrics: metrics.location is not None,
 }
 
 

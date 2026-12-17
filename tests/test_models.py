@@ -70,13 +70,13 @@ def test_window_is_open(
 
 
 def test_next_departure_from_sample() -> None:
-    configurations = Telemetry.from_dict(
-        load_fixture("telemetry.json")
-    ).metrics.configurations
-    assert configurations is not None
-    assert (setting := configurations.xev_departure_schedules_setting) is not None
+    assert (
+        schedules := Telemetry.from_dict(
+            load_fixture("telemetry.json")
+        ).metrics.departure_schedules
+    ) is not None
 
-    assert setting.value.next_departure(
+    assert schedules.next_departure(
         datetime(2026, 12, 16, 18, 0, tzinfo=AMSTERDAM)
     ) == datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM)
 
