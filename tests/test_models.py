@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, time
+from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -17,15 +17,13 @@ from .conftest import load_fixture
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 
 
-def _slot(
-    day: str, time_of_day: str, status: str = "ON", time_zone: str = "LOCAL_TIME"
-) -> dict[str, object]:
+def _slot(day: str, time_of_day: str, status: str = "ON") -> dict[str, object]:
     return {
         "scheduleId": "1",
         "scheduleStatus": status,
         "schedule": {
             "scheduleType": "RECURRING",
-            "timeZone": time_zone,
+            "timeZone": "LOCAL_TIME",
             "weeklySchedule": {"dayOfWeek": day, "timeOfDay": time_of_day},
         },
     }
@@ -129,39 +127,17 @@ def test_next_departure_keeps_wall_time_across_dst() -> None:
     assert departure.time() == time(7, 30)
 
 
-def test_next_departure_utc_slot() -> None:
-    assert _schedules(_slot("FRIDAY", "11:00", time_zone="UTC")).next_departure(
-        datetime(2026, 12, 18, 11, 30, tzinfo=AMSTERDAM)
-    ) == datetime(2026, 12, 18, 11, 0, tzinfo=UTC)
-
-
-def test_next_departure_top_level_slots() -> None:
-    assert DepartureSchedules.from_dict(
-        {
-            "departureScheduleFeatureStatus": "ON",
-            "departureSchedules": [_slot("FRIDAY", "11:00")],
-        }
-    ).next_departure(datetime(2026, 12, 18, 10, 0, tzinfo=AMSTERDAM)) == datetime(
-        2026, 12, 18, 11, 0, tzinfo=AMSTERDAM
-    )
-
-
 @pytest.mark.parametrize(
     "schedules",
     [
         _schedules(_slot("FRIDAY", "11:00"), feature="OFF"),
         _schedules(_slot("FRIDAY", "11:00", status="OFF")),
         _schedules(),
-        DepartureSchedules.from_dict(
+        _schedules(
             {
-                "departureScheduleFeatureStatus": "ON",
-                "departureSchedules": [
-                    {
-                        "scheduleId": "1",
-                        "scheduleStatus": "ON",
-                        "schedule": {"scheduleType": "NONE"},
-                    }
-                ],
+                "scheduleId": "1",
+                "scheduleStatus": "ON",
+                "schedule": {"scheduleType": "NONE"},
             }
         ),
     ],

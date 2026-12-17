@@ -1,13 +1,16 @@
 """Models for the Ford Connect Query API."""
 
+import logging
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from enum import StrEnum
-from itertools import chain
 from typing import Annotated, Self
 
 from mashumaro import DataClassDictMixin
 from mashumaro.types import Alias
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class FordEnum(StrEnum):
@@ -16,6 +19,7 @@ class FordEnum(StrEnum):
     @classmethod
     def _missing_(cls, value: object) -> Self:
         """Return Ford's own sentinel for a value newer than this library."""
+        _LOGGER.debug("Unknown %s value: %s", cls.__name__, value)
         return cls("UNRECOGNIZED")
 
 
@@ -126,15 +130,6 @@ class TirePressureSystemStatus(FordEnum):
     UNRECOGNIZED = "UNRECOGNIZED"
 
 
-class ScheduleTimeZone(FordEnum):
-    """Time zone a schedule's times are in."""
-
-    UNKNOWN = "UNKNOWN"
-    UTC = "UTC"
-    LOCAL_TIME = "LOCAL_TIME"
-    UNRECOGNIZED = "UNRECOGNIZED"
-
-
 class DayOfWeek(StrEnum):
     """Day of the week, in ISO order."""
 
@@ -149,7 +144,18 @@ class DayOfWeek(StrEnum):
     @property
     def weekday(self) -> int:
         """Return the day as datetime.weekday() counts it."""
-        return list(DayOfWeek).index(self)
+        return WEEKDAYS[self]
+
+
+WEEKDAYS = {
+    DayOfWeek.MONDAY: 0,
+    DayOfWeek.TUESDAY: 1,
+    DayOfWeek.WEDNESDAY: 2,
+    DayOfWeek.THURSDAY: 3,
+    DayOfWeek.FRIDAY: 4,
+    DayOfWeek.SATURDAY: 5,
+    DayOfWeek.SUNDAY: 6,
+}
 
 
 @dataclass
@@ -255,7 +261,6 @@ class WeeklySchedule(DataClassDictMixin):
 class Schedule(DataClassDictMixin):
     """When a scheduled action runs."""
 
-    time_zone: Annotated[ScheduleTimeZone, Alias("timeZone")] = ScheduleTimeZone.UNKNOWN
     weekly_schedule: Annotated[WeeklySchedule | None, Alias("weeklySchedule")] = None
 
 
@@ -274,8 +279,6 @@ class DepartureSchedule(DataClassDictMixin):
             or self.schedule.weekly_schedule is None
         ):
             return None
-        if self.schedule.time_zone is ScheduleTimeZone.UTC:
-            now = now.astimezone(UTC)
         return self.schedule.weekly_schedule.next_occurrence(now)
 
 
@@ -295,9 +298,6 @@ class DepartureSchedules(DataClassDictMixin):
     feature_status: Annotated[OnOffStatus, Alias("departureScheduleFeatureStatus")] = (
         OnOffStatus.UNKNOWN
     )
-    departure_schedules: Annotated[
-        list[DepartureSchedule], Alias("departureSchedules")
-    ] = field(default_factory=list)
     departure_locations: Annotated[
         list[DepartureLocation], Alias("departureLocations")
     ] = field(default_factory=list)
@@ -309,17 +309,16 @@ class DepartureSchedules(DataClassDictMixin):
         return min(
             (
                 departure
-                for schedule in chain(
-                    self.departure_schedules,
-                    *(
-                        location.departure_schedules
-                        for location in self.departure_locations
-                    ),
-                )
+                for schedule in self._schedules()
                 if (departure := schedule.next_departure(now)) is not None
             ),
             default=None,
         )
+
+    def _schedules(self) -> Iterator[DepartureSchedule]:
+        """Yield the slots of every departure location."""
+        for location in self.departure_locations:
+            yield from location.departure_schedules
 
 
 @dataclass

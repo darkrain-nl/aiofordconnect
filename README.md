@@ -64,8 +64,9 @@ slots switched on in the FordPass app, or `None` while departure times are off.
 Ford stores the slots in the vehicle's local time, so pass `now` in the
 vehicle's time zone.
 
-The spec puts slots in `departureSchedules`; the Puma reports them under
-`departureLocations[].departureSchedules`. Both are read.
+Slots are read from `departureLocations[].departureSchedules`, where the
+Puma reports them; the spec's top-level `departureSchedules` and UTC slots
+have not been seen on a real vehicle and are not read.
 
 ## Checking a real vehicle
 

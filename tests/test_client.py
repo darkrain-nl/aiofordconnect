@@ -17,6 +17,7 @@ from aiofordconnect import (
     TirePressureSystemStatus,
     VehicleDoor,
     VehicleWheel,
+    auth,
 )
 
 from .conftest import FakeApi, StaticAuth, load_fixture
@@ -133,9 +134,7 @@ async def test_connection_error() -> None:
 async def test_timeout(
     client: FordConnect, api: FakeApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        "aiofordconnect.auth.REQUEST_TIMEOUT", ClientTimeout(total=0.01)
-    )
+    monkeypatch.setattr(auth, "REQUEST_TIMEOUT", ClientTimeout(total=0.01))
     api.delay = 1
     api.reply("telemetry", {})
 
