@@ -1,0 +1,281 @@
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from aiofordconnect import (
+    DepartureSchedules,
+    LockStatus,
+    Metrics,
+    OpenStatus,
+    Telemetry,
+    TirePressureSystemStatus,
+    VehicleWheel,
+)
+from aiofordconnect.models import AJAR, LOCKED, TIRE_PRESSURE_PROBLEM
+
+from .conftest import load_fixture
+
+AMSTERDAM = ZoneInfo("Europe/Amsterdam")
+
+
+def _metrics(**changes: Any) -> Metrics:
+    telemetry = load_fixture("telemetry.json")
+    for key, value in changes.items():
+        if value is None:
+            del telemetry["metrics"][key]
+        else:
+            telemetry["metrics"][key] = value
+    return Telemetry.from_dict(telemetry).metrics
+
+
+def _schedules(**changes: Any) -> DepartureSchedules:
+    configurations = _metrics(**changes).configurations
+    assert configurations is not None
+    assert (setting := configurations.xev_departure_schedules_setting) is not None
+    return setting.value
+
+
+def _status(value: str, **extra: str) -> dict[str, str]:
+    return {"updateTime": "2026-12-16T16:32:19Z", "value": value, **extra}
+
+
+def test_charging_power() -> None:
+    assert _metrics().charging_power == 0.0
+    assert (
+        _metrics(
+            xevBatteryChargerCurrentOutput={
+                "updateTime": "2026-12-16T16:56:49Z",
+                "value": 16.0,
+            },
+            xevBatteryChargerVoltageOutput={
+                "updateTime": "2026-12-16T16:56:49Z",
+                "value": 690.0,
+            },
+        ).charging_power
+        == 11040.0
+    )
+    assert _metrics(xevBatteryChargerCurrentOutput=None).charging_power is None
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        (
+            {"xevBatteryChargeDisplayStatus": _status("IN_PROGRESS")},
+            datetime(2026, 12, 16, 20, 20, 19, tzinfo=UTC),
+        ),
+        ({}, None),
+        (
+            {
+                "xevBatteryChargeDisplayStatus": _status("IN_PROGRESS"),
+                "xevBatteryTimeToFullCharge": None,
+            },
+            None,
+        ),
+        ({"xevBatteryChargeDisplayStatus": None}, None),
+    ],
+    ids=["charging", "paused", "no_time_to_full", "no_status"],
+)
+def test_charge_end_time(changes: dict[str, Any], expected: datetime | None) -> None:
+    assert _metrics(**changes).charge_end_time == expected
+
+
+def test_tire_pressures() -> None:
+    assert {wheel: tire.value for wheel, tire in _metrics().tire_pressures.items()} == {
+        VehicleWheel.FRONT_LEFT: 264.0,
+        VehicleWheel.FRONT_RIGHT: 261.0,
+        VehicleWheel.REAR_LEFT: 256.0,
+        VehicleWheel.REAR_RIGHT: 252.0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("locks", "expected"),
+    [
+        (None, False),
+        ([_status("LOCKED", vehicleDoor="ALL_DOORS")], True),
+        ([_status("DOUBLE_LOCKED", vehicleDoor="ALL_DOORS")], True),
+        ([_status("UNKNOWN", vehicleDoor="ALL_DOORS")], None),
+        ([_status("LOCKED", vehicleDoor="FRONT_LEFT")], None),
+    ],
+    ids=["sample_unlocked", "locked", "double_locked", "unknown", "no_all_doors"],
+)
+def test_is_locked(locks: list[dict[str, str]] | None, expected: bool | None) -> None:
+    assert (
+        _metrics() if locks is None else _metrics(doorLockStatus=locks)
+    ).is_locked is expected
+
+
+@pytest.mark.parametrize(
+    ("doors", "expected"),
+    [
+        (None, False),
+        ([_status("CLOSED"), _status("AJAR")], True),
+        ([_status("UNKNOWN"), _status("CLOSED")], False),
+        ([_status("UNKNOWN")], None),
+        ([], None),
+    ],
+    ids=["sample_closed", "one_ajar", "unknown_skipped", "only_unknown", "none"],
+)
+def test_any_door_open(
+    doors: list[dict[str, str]] | None, expected: bool | None
+) -> None:
+    assert (
+        _metrics() if doors is None else _metrics(doorStatus=doors)
+    ).any_door_open is expected
+
+
+@pytest.mark.parametrize(
+    ("windows", "expected"),
+    [
+        (None, False),
+        (
+            [
+                {
+                    "updateTime": "2026-12-15T12:55:06Z",
+                    "value": {"doubleRange": {"lowerBound": 0.0, "upperBound": 5.0}},
+                }
+            ],
+            True,
+        ),
+        ([{"updateTime": "2026-12-15T12:55:06Z", "value": {}}], None),
+        ([], None),
+    ],
+    ids=["sample_closed", "one_open", "unreported", "none"],
+)
+def test_any_window_open(
+    windows: list[dict[str, Any]] | None, expected: bool | None
+) -> None:
+    assert (
+        _metrics() if windows is None else _metrics(windowStatus=windows)
+    ).any_window_open is expected
+
+
+@pytest.mark.parametrize(
+    ("statuses", "expected"),
+    [
+        (None, False),
+        ([_status("LOW_TIRE_PRESSURE")], True),
+        ([_status("SENSOR_FAULT")], True),
+        ([_status("NOT_TRAINED")], None),
+        ([], None),
+    ],
+    ids=["sample_normal", "low", "sensor_fault", "not_trained", "none"],
+)
+def test_tire_pressure_problem(
+    statuses: list[dict[str, str]] | None, expected: bool | None
+) -> None:
+    assert (
+        _metrics() if statuses is None else _metrics(tirePressureSystemStatus=statuses)
+    ).tire_pressure_problem is expected
+
+
+def test_departures_from_sample() -> None:
+    assert _schedules().departures(
+        datetime(2026, 12, 17, 0, 0, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 24, 0, 0, tzinfo=AMSTERDAM),
+    ) == [
+        datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 18, 11, 0, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 18, 18, 15, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 22, 13, 0, tzinfo=AMSTERDAM),
+    ]
+
+
+def test_departures_start_inclusive_end_exclusive() -> None:
+    assert _schedules().departures(
+        datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 18, 11, 0, tzinfo=AMSTERDAM),
+    ) == [datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM)]
+
+
+def test_departures_repeat_weekly() -> None:
+    assert (
+        len(
+            _schedules().departures(
+                datetime(2026, 12, 17, 0, 0, tzinfo=AMSTERDAM),
+                datetime(2026, 12, 31, 0, 0, tzinfo=AMSTERDAM),
+            )
+        )
+        == 8
+    )
+
+
+def test_no_departures_while_feature_off() -> None:
+    telemetry = load_fixture("telemetry.json")
+    telemetry["metrics"]["configurations"]["xevDepartureSchedulesSetting"]["value"][
+        "departureScheduleFeatureStatus"
+    ] = "OFF"
+    configurations = Telemetry.from_dict(telemetry).metrics.configurations
+    assert configurations is not None
+    assert (setting := configurations.xev_departure_schedules_setting) is not None
+
+    assert (
+        setting.value.departures(
+            datetime(2026, 12, 17, tzinfo=AMSTERDAM),
+            datetime(2026, 12, 24, tzinfo=AMSTERDAM),
+        )
+        == []
+    )
+
+
+def test_duplicate_slots_give_one_departure() -> None:
+    assert DepartureSchedules.from_dict(
+        {
+            "departureScheduleFeatureStatus": "ON",
+            "departureLocations": [
+                {
+                    "departureSchedules": [
+                        {
+                            "scheduleId": schedule_id,
+                            "scheduleStatus": "ON",
+                            "schedule": {
+                                "weeklySchedule": {
+                                    "dayOfWeek": "MONDAY",
+                                    "timeOfDay": "13:15",
+                                }
+                            },
+                        }
+                        for schedule_id in ("1", "2")
+                    ]
+                }
+            ],
+        }
+    ).departures(
+        datetime(2026, 12, 21, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 22, tzinfo=AMSTERDAM),
+    ) == [datetime(2026, 12, 21, 13, 15, tzinfo=AMSTERDAM)]
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2026, 12, 17, 9, 0, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 18, 18, 15, tzinfo=AMSTERDAM),
+        datetime(2026, 12, 20, 23, 59, tzinfo=AMSTERDAM),
+    ],
+)
+def test_departures_agree_with_next_departure(now: datetime) -> None:
+    assert _schedules().next_departure(now) == next(
+        departure
+        for departure in _schedules().departures(now, now + timedelta(days=8))
+        if departure > now
+    )
+
+
+@pytest.mark.parametrize(
+    ("table", "statuses"),
+    [
+        (LOCKED, LockStatus),
+        (AJAR, OpenStatus),
+        (TIRE_PRESSURE_PROBLEM, TirePressureSystemStatus),
+    ],
+)
+def test_state_tables_cover_every_status(
+    table: dict[StrEnum, bool | None], statuses: type[StrEnum]
+) -> None:
+    assert table.keys() == set(statuses)

@@ -44,6 +44,7 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
     ),
     Feature.LOW_VOLTAGE_BATTERY: lambda metrics: (
         metrics.battery_state_of_charge is not None
+        or metrics.battery_voltage is not None
     ),
     Feature.ODOMETER: lambda metrics: metrics.odometer is not None,
     Feature.OUTSIDE_TEMPERATURE: lambda metrics: (
@@ -53,7 +54,9 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
     Feature.DOORS: lambda metrics: bool(metrics.door_status),
     Feature.HOOD: lambda metrics: metrics.hood_status is not None,
     Feature.WINDOWS: lambda metrics: bool(metrics.window_status),
-    Feature.TIRE_PRESSURE: lambda metrics: bool(metrics.tire_pressure_system_status),
+    Feature.TIRE_PRESSURE: lambda metrics: bool(
+        metrics.tire_pressure_system_status or metrics.tire_pressure
+    ),
     Feature.POSITION: lambda metrics: metrics.position is not None,
 }
 

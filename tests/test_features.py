@@ -7,6 +7,7 @@ from aiofordconnect import (
     Vehicle,
     supported_features,
 )
+from aiofordconnect.features import REPORTED
 
 from .conftest import load_fixture
 
@@ -72,6 +73,10 @@ def test_nothing_reported() -> None:
         ("xevBatteryRange", Feature.EV_BATTERY),
         ("xevBatteryChargeDisplayStatus", Feature.CHARGING),
         ("xevPlugChargerStatus", Feature.CHARGING),
+        ("batteryStateOfCharge", Feature.LOW_VOLTAGE_BATTERY),
+        ("batteryVoltage", Feature.LOW_VOLTAGE_BATTERY),
+        ("tirePressureSystemStatus", Feature.TIRE_PRESSURE),
+        ("tirePressure", Feature.TIRE_PRESSURE),
     ],
 )
 def test_either_metric_is_enough(removed: str, feature: Feature) -> None:
@@ -81,3 +86,7 @@ def test_either_metric_is_enough(removed: str, feature: Feature) -> None:
     assert feature in supported_features(
         _vehicle("BEV"), Telemetry.from_dict(telemetry)
     )
+
+
+def test_every_feature_has_a_reported_check() -> None:
+    assert REPORTED.keys() == set(Feature)
