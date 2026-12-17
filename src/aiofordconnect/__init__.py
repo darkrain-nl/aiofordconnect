@@ -8,6 +8,7 @@ from .exceptions import (
     FordConnectError,
     FordConnectRateLimitError,
 )
+from .features import Feature, supported_features
 from .models import (
     ChargeDisplayStatus,
     Configurations,
@@ -27,6 +28,7 @@ from .models import (
     OpenStatus,
     PlugStatus,
     PositionValue,
+    Powertrain,
     Schedule,
     Telemetry,
     TirePressure,
@@ -50,6 +52,7 @@ __all__ = [
     "Door",
     "DoorLock",
     "DoubleRange",
+    "Feature",
     "FordConnect",
     "FordConnectAuthenticationError",
     "FordConnectConnectionError",
@@ -64,6 +67,7 @@ __all__ = [
     "OpenStatus",
     "PlugStatus",
     "PositionValue",
+    "Powertrain",
     "Schedule",
     "Telemetry",
     "TirePressure",
@@ -74,4 +78,5 @@ __all__ = [
     "WeeklySchedule",
     "Window",
     "WindowRange",
+    "supported_features",
 ]
