@@ -130,6 +130,16 @@ class TirePressureSystemStatus(FordEnum):
     UNRECOGNIZED = "UNRECOGNIZED"
 
 
+class Powertrain(StrEnum):
+    """What drives the vehicle, as far as this library knows."""
+
+    ELECTRIC = "electric"
+    UNKNOWN = "unknown"
+
+
+ENGINE_TYPES = {"BEV": Powertrain.ELECTRIC}
+
+
 class DayOfWeek(StrEnum):
     """Day of the week, in ISO order."""
 
@@ -400,3 +410,8 @@ class Vehicle(DataClassDictMixin):
     engine_type: Annotated[str, Alias("engineType")]
     color: str
     nick_name: Annotated[str | None, Alias("nickName")] = None
+
+    @property
+    def powertrain(self) -> Powertrain:
+        """Return the powertrain, UNKNOWN for an engine type not seen yet."""
+        return ENGINE_TYPES.get(self.engine_type, Powertrain.UNKNOWN)

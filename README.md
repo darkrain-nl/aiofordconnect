@@ -68,6 +68,17 @@ Slots are read from `departureLocations[].departureSchedules`, where the
 Puma reports them; the spec's top-level `departureSchedules` and UTC slots
 have not been seen on a real vehicle and are not read.
 
+## Supported features
+
+`supported_features(vehicle, telemetry)` returns the `Feature`s a vehicle
+supports: those its telemetry reports and its `Powertrain` allows. The
+powertrain comes from the garage's `engineType`; only `BEV` (`ELECTRIC`) has
+been seen so far. Any other engine type is `UNKNOWN` and gets the features
+every Ford shares (odometer, doors, locks, windows, tires, position, ...), not
+the electric ones. Own a Ford with another engine type? Please
+[open an issue](https://github.com/darkrain-nl/aiofordconnect/issues) with its
+`engineType` and a redacted telemetry response.
+
 ## Checking a real vehicle
 
 ```bash

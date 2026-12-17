@@ -1,0 +1,83 @@
+import pytest
+
+from aiofordconnect import (
+    Feature,
+    Powertrain,
+    Telemetry,
+    Vehicle,
+    supported_features,
+)
+
+from .conftest import load_fixture
+
+COMMON = {
+    Feature.LOW_VOLTAGE_BATTERY,
+    Feature.ODOMETER,
+    Feature.OUTSIDE_TEMPERATURE,
+    Feature.DOOR_LOCK,
+    Feature.DOORS,
+    Feature.HOOD,
+    Feature.WINDOWS,
+    Feature.TIRE_PRESSURE,
+    Feature.POSITION,
+}
+
+
+def _vehicle(engine_type: str) -> Vehicle:
+    return Vehicle.from_dict({**load_fixture("garage.json"), "engineType": engine_type})
+
+
+@pytest.mark.parametrize(
+    ("engine_type", "powertrain"),
+    [("BEV", Powertrain.ELECTRIC), ("PHEV", Powertrain.UNKNOWN)],
+)
+def test_powertrain(engine_type: str, powertrain: Powertrain) -> None:
+    assert _vehicle(engine_type).powertrain is powertrain
+
+
+def test_puma_supports_everything() -> None:
+    assert supported_features(
+        _vehicle("BEV"), Telemetry.from_dict(load_fixture("telemetry.json"))
+    ) == COMMON | {
+        Feature.EV_BATTERY,
+        Feature.CHARGING,
+        Feature.DEPARTURE_SCHEDULE,
+    }
+
+
+def test_unknown_powertrain_gets_common_features_only() -> None:
+    assert (
+        supported_features(
+            _vehicle("GASOLINE"),
+            Telemetry.from_dict(load_fixture("telemetry.json")),
+        )
+        == COMMON
+    )
+
+
+def test_nothing_reported() -> None:
+    assert (
+        supported_features(
+            _vehicle("BEV"),
+            Telemetry.from_dict({"updateTime": "2026-12-16T17:01:42Z", "metrics": {}}),
+        )
+        == set()
+    )
+
+
+@pytest.mark.parametrize(
+    ("removed", "feature"),
+    [
+        ("xevBatteryStateOfCharge", Feature.EV_BATTERY),
+        ("xevBatteryRange", Feature.EV_BATTERY),
+        ("xevBatteryChargeDisplayStatus", Feature.CHARGING),
+        ("xevPlugChargerStatus", Feature.CHARGING),
+    ],
+)
+def test_either_metric_is_enough(removed: str, feature: Feature) -> None:
+    telemetry = load_fixture("telemetry.json")
+    del telemetry["metrics"][removed]
+
+    assert feature in supported_features(
+        _vehicle("BEV"), Telemetry.from_dict(telemetry)
+    )
