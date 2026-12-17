@@ -7,6 +7,7 @@ from aiofordconnect import (
     Vehicle,
     supported_features,
 )
+from aiofordconnect.features import REPORTED
 
 from .conftest import load_fixture
 
@@ -85,3 +86,7 @@ def test_either_metric_is_enough(removed: str, feature: Feature) -> None:
     assert feature in supported_features(
         _vehicle("BEV"), Telemetry.from_dict(telemetry)
     )
+
+
+def test_every_feature_has_a_reported_check() -> None:
+    assert REPORTED.keys() == set(Feature)
