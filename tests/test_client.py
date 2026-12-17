@@ -29,11 +29,11 @@ async def test_vehicle(client: FordConnect, api: FakeApi) -> None:
 
     assert vehicle.vin == "WF0FXXTESTVIN0001"
     assert vehicle.make == "Ford"
-    assert vehicle.model_name == "Puma Gen-E"
+    assert vehicle.model_name == "Puma"
     assert vehicle.model_year == "2027"
     assert vehicle.engine_type == "BEV"
-    assert vehicle.color == "GREY"
-    assert vehicle.nick_name == "Puma"
+    assert vehicle.color == "ELECTRIC YELLOW 3C"
+    assert vehicle.nick_name is None
     assert api.authorization == ["Bearer test-token"]
 
 
