@@ -57,11 +57,24 @@ Errors are `FordConnectAuthenticationError` (401 or 403),
 timeout) and `FordConnectError` for anything else, including a response the
 models cannot read.
 
+## Derived values
+
+`Metrics` turns raw reports into the values a caller shows, so every caller
+computes them the same way:
+
+- `charging_power`: charger output in W (voltage times current).
+- `charge_end_time`: when charging ends, only while it is in progress; Ford
+  keeps a time to full charge when it is not charging.
+- `tire_pressures`: each reported wheel's pressure in kPa, with its placard.
+- `is_locked`, `any_door_open`, `any_window_open`, `tire_pressure_problem`:
+  `True` or `False` from the values that are reported, `None` when none is.
+
 ## Next departure
 
 `DepartureSchedules.next_departure(now)` returns the next departure from the
 slots switched on in the FordPass app, or `None` while departure times are off.
-Ford stores the slots in the vehicle's local time, so pass `now` in the
+`departures(start, end)` lists every departure in a range, for a calendar.
+Ford stores the slots in the vehicle's local time, so pass times in the
 vehicle's time zone.
 
 Slots are read from `departureLocations[].departureSchedules`, where the

@@ -1,7 +1,7 @@
 """Models for the Ford Connect Query API."""
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from enum import StrEnum
@@ -257,12 +257,27 @@ class WeeklySchedule(DataClassDictMixin):
 
     def next_occurrence(self, now: datetime) -> datetime:
         """Return the first occurrence after now, in now's time zone."""
+        occurrence = self._first_from(now)
+        if occurrence == now:
+            occurrence += timedelta(days=7)
+        return occurrence
+
+    def occurrences(self, start: datetime, end: datetime) -> Iterator[datetime]:
+        """Yield occurrences from start up to end, in start's time zone."""
+        occurrence = self._first_from(start)
+        while occurrence < end:
+            yield occurrence
+            occurrence += timedelta(days=7)
+
+    def _first_from(self, moment: datetime) -> datetime:
+        """Return the first occurrence at or after moment."""
         occurrence = datetime.combine(
-            now.date() + timedelta(days=(self.day_of_week.weekday - now.weekday()) % 7),
+            moment.date()
+            + timedelta(days=(self.day_of_week.weekday - moment.weekday()) % 7),
             self.time_of_day,
-            now.tzinfo,
+            moment.tzinfo,
         )
-        if occurrence <= now:
+        if occurrence < moment:
             occurrence += timedelta(days=7)
         return occurrence
 
@@ -290,6 +305,14 @@ class DepartureSchedule(DataClassDictMixin):
         ):
             return None
         return self.schedule.weekly_schedule.next_occurrence(now)
+
+    def departures(self, start: datetime, end: datetime) -> Iterator[datetime]:
+        """Yield this slot's departures from start up to end."""
+        if (
+            self.schedule_status is OnOffStatus.ON
+            and self.schedule.weekly_schedule is not None
+        ):
+            yield from self.schedule.weekly_schedule.occurrences(start, end)
 
 
 @dataclass
@@ -323,6 +346,18 @@ class DepartureSchedules(DataClassDictMixin):
                 if (departure := schedule.next_departure(now)) is not None
             ),
             default=None,
+        )
+
+    def departures(self, start: datetime, end: datetime) -> list[datetime]:
+        """Return every departure from start up to end, in start's zone."""
+        if self.feature_status is not OnOffStatus.ON:
+            return []
+        return sorted(
+            {
+                departure
+                for schedule in self._schedules()
+                for departure in schedule.departures(start, end)
+            }
         )
 
     def _schedules(self) -> Iterator[DepartureSchedule]:
@@ -389,6 +424,82 @@ class Metrics(DataClassDictMixin):
     )
     position: Metric[PositionValue] | None = None
     configurations: Configurations | None = None
+
+    @property
+    def charging_power(self) -> float | None:
+        """Return the charger's output in W, from its voltage and current."""
+        if (voltage := self.xev_battery_charger_voltage_output) is None or (
+            current := self.xev_battery_charger_current_output
+        ) is None:
+            return None
+        return voltage.value * current.value
+
+    @property
+    def charge_end_time(self) -> datetime | None:
+        """Return when charging ends; Ford reports a time when not charging."""
+        if (
+            (status := self.xev_battery_charge_display_status) is None
+            or status.value is not ChargeDisplayStatus.IN_PROGRESS
+            or (remaining := self.xev_battery_time_to_full_charge) is None
+        ):
+            return None
+        return remaining.update_time + timedelta(minutes=remaining.value)
+
+    @property
+    def tire_pressures(self) -> dict[VehicleWheel, TirePressure]:
+        """Return the tire pressure of each reported wheel."""
+        return {tire.vehicle_wheel: tire for tire in self.tire_pressure}
+
+    @property
+    def is_locked(self) -> bool | None:
+        """Return whether all doors are locked, None if not reported."""
+        return next(
+            (
+                LOCKED.get(lock.value)
+                for lock in self.door_lock_status
+                if lock.vehicle_door is VehicleDoor.ALL_DOORS
+            ),
+            None,
+        )
+
+    @property
+    def any_door_open(self) -> bool | None:
+        """Return whether any door is ajar, None if none is reported."""
+        return _any(AJAR.get(door.value) for door in self.door_status)
+
+    @property
+    def any_window_open(self) -> bool | None:
+        """Return whether any window is open, None if none is reported."""
+        return _any(window.is_open for window in self.window_status)
+
+    @property
+    def tire_pressure_problem(self) -> bool | None:
+        """Return whether the tire monitor reports a problem."""
+        return _any(
+            TIRE_PRESSURE_PROBLEM.get(status.value)
+            for status in self.tire_pressure_system_status
+        )
+
+
+LOCKED = {
+    LockStatus.LOCKED: True,
+    LockStatus.DOUBLE_LOCKED: True,
+    LockStatus.UNLOCKED: False,
+}
+AJAR = {OpenStatus.AJAR: True, OpenStatus.CLOSED: False}
+TIRE_PRESSURE_PROBLEM = {
+    TirePressureSystemStatus.NORMAL_OPERATION: False,
+    TirePressureSystemStatus.LOW_TIRE_PRESSURE: True,
+    TirePressureSystemStatus.SYSTEM_FAULT: True,
+    TirePressureSystemStatus.SENSOR_FAULT: True,
+}
+
+
+def _any(states: Iterable[bool | None]) -> bool | None:
+    """Return whether any reported state is true, None if none is."""
+    if not (reported := [state for state in states if state is not None]):
+        return None
+    return any(reported)
 
 
 @dataclass
