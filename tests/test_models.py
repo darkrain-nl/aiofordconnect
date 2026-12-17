@@ -9,6 +9,7 @@ from aiofordconnect import (
     OnOffStatus,
     PlugStatus,
     Telemetry,
+    Vehicle,
     Window,
 )
 
@@ -69,13 +70,13 @@ def test_window_is_open(
 
 
 def test_next_departure_from_sample() -> None:
-    configurations = Telemetry.from_dict(
-        load_fixture("telemetry.json")
-    ).metrics.configurations
-    assert configurations is not None
-    assert (setting := configurations.xev_departure_schedules_setting) is not None
+    assert (
+        schedules := Telemetry.from_dict(
+            load_fixture("telemetry.json")
+        ).metrics.departure_schedules
+    ) is not None
 
-    assert setting.value.next_departure(
+    assert schedules.next_departure(
         datetime(2026, 12, 16, 18, 0, tzinfo=AMSTERDAM)
     ) == datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM)
 
@@ -152,3 +153,9 @@ def test_no_next_departure(schedules: DepartureSchedules) -> None:
 
 def test_feature_status_defaults_to_unknown() -> None:
     assert DepartureSchedules.from_dict({}).feature_status is OnOffStatus.UNKNOWN
+
+
+def test_display_name_prefers_nickname() -> None:
+    assert (
+        Vehicle.from_dict({**load_fixture("garage.json"), "nickName": "Geeltje"})
+    ).display_name == "Geeltje"

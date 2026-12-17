@@ -66,8 +66,16 @@ computes them the same way:
 - `charge_end_time`: when charging ends, only while it is in progress; Ford
   keeps a time to full charge when it is not charging.
 - `tire_pressures`: each reported wheel's pressure in kPa, with its placard.
-- `is_locked`, `any_door_open`, `any_window_open`, `tire_pressure_problem`:
-  `True` or `False` from the values that are reported, `None` when none is.
+- `is_locked`, `any_door_open`, `any_window_open`, `tire_pressure_problem`,
+  `hood_open`, `is_plugged_in`: `True` or `False` from the values that are
+  reported, `None` when none is.
+- `departure_schedules` and `location`: shortcuts into the nested reports.
+
+`Vehicle.display_name` is the owner's nickname, else make and model.
+`supported_wheels(telemetry)` lists the wheels with a tire pressure.
+`consent_expires(id_token)` returns when the owner's consent runs out, one
+year after the token's `auth_time`; an unreadable token raises
+`FordConnectError`.
 
 ## Next departure
 
