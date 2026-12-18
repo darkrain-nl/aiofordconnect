@@ -28,7 +28,7 @@ class FordConnect:
         return await self._get_object("garage")
 
     async def async_get_telemetry_json(self) -> dict[str, Any]:
-        """Return the unparsed telemetry response, for diagnostics."""
+        """Return the unparsed telemetry response."""
         return await self._get_object("telemetry")
 
     async def async_get_vehicle(self) -> Vehicle:
@@ -37,15 +37,20 @@ class FordConnect:
 
     async def async_get_telemetry(self) -> Telemetry:
         """Return the vehicle's latest telemetry."""
-        telemetry = _parse(Telemetry, await self.async_get_telemetry_json())
-        _log_telemetry(telemetry)
-        return telemetry
+        return parse_telemetry(await self.async_get_telemetry_json())
 
     async def _get_object(self, path: str) -> dict[str, Any]:
         """Return a response that must be a JSON object."""
         if not isinstance(data := await self._auth.get_json(path), dict):
             raise FordConnectError(f"Unexpected response: {type(data).__name__}")
         return data
+
+
+def parse_telemetry(data: dict[str, Any]) -> Telemetry:
+    """Parse a response from async_get_telemetry_json."""
+    telemetry = _parse(Telemetry, data)
+    _log_telemetry(telemetry)
+    return telemetry
 
 
 def _parse[T: DataClassDictMixin](model: type[T], data: dict[str, Any]) -> T:
