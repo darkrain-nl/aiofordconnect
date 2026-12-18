@@ -61,6 +61,25 @@ def test_charging_power() -> None:
 
 
 @pytest.mark.parametrize(
+    ("current", "expected"),
+    [(0.080078125, -28.107421875), (-16.0, 5616.0)],
+    ids=["discharging", "charging"],
+)
+def test_battery_power(current: float, expected: float) -> None:
+    assert (
+        _metrics(
+            xevBatteryIoCurrent={"updateTime": "2026-12-16T16:56:49Z", "value": current}
+        ).battery_power
+        == expected
+    )
+
+
+@pytest.mark.parametrize("removed", ["xevBatteryVoltage", "xevBatteryIoCurrent"])
+def test_battery_power_not_reported(removed: str) -> None:
+    assert _metrics(**{removed: None}).battery_power is None
+
+
+@pytest.mark.parametrize(
     ("changes", "expected"),
     [
         (
@@ -338,6 +357,15 @@ def test_reports() -> None:
         "xev_battery_charger_voltage_output": 1,
         "xev_battery_charger_current_output": 1,
         "xev_battery_time_to_full_charge": 1,
+        "xev_battery_temperature": 1,
+        "xev_battery_actual_state_of_charge": 1,
+        "xev_battery_maximum_range": 1,
+        "xev_battery_voltage": 1,
+        "xev_battery_io_current": 1,
+        "xev_charge_station_power_type": 1,
+        "xev_charge_station_communication_status": 1,
+        "trip_xev_battery_distance_accumulated": 1,
+        "trip_xev_battery_range_regenerated": 1,
         "battery_state_of_charge": 1,
         "battery_voltage": 1,
         "odometer": 1,
@@ -349,5 +377,7 @@ def test_reports() -> None:
         "tire_pressure_system_status": 1,
         "tire_pressure": 4,
         "position": 1,
+        "ignition_status": 1,
+        "gear_lever_position": 1,
         "xev_departure_schedules_setting": 1,
     }

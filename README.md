@@ -16,10 +16,13 @@ vehicle its owner consented to.
 
 - `async_get_vehicle()` reads `/garage`: VIN, make, model, model year, engine
   type, color and nickname.
-- `async_get_telemetry()` reads `/telemetry`: state of charge, range, charging
-  and plug state, charger output, 12 V battery, odometer, outside temperature,
-  door locks, doors, hood, windows, tire pressures, position and the departure
-  schedule. Every value carries the time the vehicle reported it.
+- `async_get_telemetry()` reads `/telemetry`: state of charge (displayed and
+  actual), range and maximum range, battery temperature, voltage and current,
+  charging and plug state, charger output, charge station power type and
+  communication status, trip distance and range regenerated, 12 V battery,
+  odometer, outside temperature, ignition, gear lever, door locks, doors,
+  hood, windows, tire pressures, position and the departure schedule. Every
+  value carries the time the vehicle reported it.
 
 Values newer than this library map to `UNRECOGNIZED` instead of failing the
 whole response.
@@ -81,6 +84,8 @@ the access token, VIN, `vehicleId` or position.
 computes them the same way:
 
 - `charging_power`: charger output in W (voltage times current).
+- `battery_power`: battery power in W, positive while charging; Ford reports
+  the battery current negative while charging.
 - `charge_end_time`: when charging ends, only while it is in progress; Ford
   keeps a time to full charge when it is not charging.
 - `tire_pressures`: each reported wheel's pressure in kPa, with its placard.

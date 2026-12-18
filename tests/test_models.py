@@ -1,14 +1,21 @@
 from datetime import datetime, time
+from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from aiofordconnect import (
+    ChargeStationCommunicationStatus,
+    ChargeStationPowerType,
     DayOfWeek,
     DepartureSchedules,
+    GearLeverPosition,
+    IgnitionStatus,
     OnOffStatus,
     PlugStatus,
     Telemetry,
+    Trip,
+    TripProgress,
     Vehicle,
     Window,
 )
@@ -39,8 +46,25 @@ def _schedules(*slots: dict[str, object], feature: str = "ON") -> DepartureSched
     )
 
 
-def test_unknown_enum_value_is_unrecognized() -> None:
-    assert PlugStatus("SOMETHING_NEW") is PlugStatus.UNRECOGNIZED
+@pytest.mark.parametrize(
+    "enum",
+    [
+        PlugStatus,
+        ChargeStationPowerType,
+        ChargeStationCommunicationStatus,
+        IgnitionStatus,
+        GearLeverPosition,
+        TripProgress,
+    ],
+)
+def test_unknown_enum_value_is_unrecognized(enum: type[StrEnum]) -> None:
+    assert enum("SOMETHING_NEW") is enum("UNRECOGNIZED")
+
+
+def test_trip_progress_defaults_to_unknown() -> None:
+    assert (
+        Trip.from_dict({"updateTime": "2026-12-16T16:32:19Z", "value": 1.5})
+    ).trip_progress is TripProgress.UNKNOWN
 
 
 def test_day_of_week_matches_datetime_weekday() -> None:

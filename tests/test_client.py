@@ -6,16 +6,21 @@ from aiohttp import ClientSession, ClientTimeout
 
 from aiofordconnect import (
     ChargeDisplayStatus,
+    ChargeStationCommunicationStatus,
+    ChargeStationPowerType,
     FordConnect,
     FordConnectAuthenticationError,
     FordConnectConnectionError,
     FordConnectError,
     FordConnectRateLimitError,
+    GearLeverPosition,
+    IgnitionStatus,
     LockStatus,
     OnOffStatus,
     OpenStatus,
     PlugStatus,
     TirePressureSystemStatus,
+    TripProgress,
     VehicleDoor,
     VehicleWheel,
     auth,
@@ -103,6 +108,46 @@ async def test_telemetry(client: FordConnect, api: FakeApi) -> None:
     schedules = metrics.configurations.xev_departure_schedules_setting.value
     assert schedules.feature_status is OnOffStatus.ON
     assert len(schedules.departure_locations[0].departure_schedules) == 14
+
+
+def test_telemetry_battery_station_trip_and_drive() -> None:
+    metrics = parse_telemetry(load_fixture("telemetry.json")).metrics
+
+    assert metrics.xev_battery_temperature is not None
+    assert metrics.xev_battery_temperature.value == 10.0
+    assert metrics.xev_battery_actual_state_of_charge is not None
+    assert metrics.xev_battery_actual_state_of_charge.value == 68.299995
+    assert metrics.xev_battery_maximum_range is not None
+    assert metrics.xev_battery_maximum_range.value == 350.1
+    assert metrics.xev_battery_voltage is not None
+    assert metrics.xev_battery_voltage.value == 351.0
+    assert metrics.xev_battery_io_current is not None
+    assert metrics.xev_battery_io_current.value == 0.080078125
+    assert metrics.xev_charge_station_power_type is not None
+    assert (
+        metrics.xev_charge_station_power_type.value is ChargeStationPowerType.AC_BASIC
+    )
+    assert metrics.xev_charge_station_communication_status is not None
+    assert (
+        metrics.xev_charge_station_communication_status.value
+        is ChargeStationCommunicationStatus.CHARGING_PAUSED
+    )
+    assert metrics.trip_xev_battery_distance_accumulated is not None
+    assert metrics.trip_xev_battery_distance_accumulated.value == 0.0
+    assert (
+        metrics.trip_xev_battery_distance_accumulated.trip_progress
+        is TripProgress.TRIP_IN_PROGRESS
+    )
+    assert metrics.trip_xev_battery_range_regenerated is not None
+    assert metrics.trip_xev_battery_range_regenerated.value == 0.0
+    assert (
+        metrics.trip_xev_battery_range_regenerated.trip_progress
+        is TripProgress.TRIP_IN_PROGRESS
+    )
+    assert metrics.ignition_status is not None
+    assert metrics.ignition_status.value is IgnitionStatus.OFF
+    assert metrics.gear_lever_position is not None
+    assert metrics.gear_lever_position.value is GearLeverPosition.PARK
 
 
 @pytest.mark.parametrize(
@@ -231,10 +276,17 @@ async def test_debug_logging_missing_metrics(
         "Missing metrics: xev_battery_state_of_charge, xev_battery_range, "
         "xev_battery_charge_display_status, xev_plug_charger_status, "
         "xev_battery_charger_voltage_output, xev_battery_charger_current_output, "
-        "xev_battery_time_to_full_charge, battery_state_of_charge, "
+        "xev_battery_time_to_full_charge, xev_battery_temperature, "
+        "xev_battery_actual_state_of_charge, xev_battery_maximum_range, "
+        "xev_battery_voltage, xev_battery_io_current, "
+        "xev_charge_station_power_type, "
+        "xev_charge_station_communication_status, "
+        "trip_xev_battery_distance_accumulated, "
+        "trip_xev_battery_range_regenerated, battery_state_of_charge, "
         "battery_voltage, outside_temperature, door_lock_status, door_status, "
         "hood_status, window_status, tire_pressure_system_status, "
-        "tire_pressure, position, xev_departure_schedules_setting",
+        "tire_pressure, position, ignition_status, gear_lever_position, "
+        "xev_departure_schedules_setting",
     ]
 
 
