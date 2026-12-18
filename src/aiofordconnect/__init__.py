@@ -1,7 +1,7 @@
 """Asynchronous client for the Ford Connect Query API."""
 
 from .auth import AbstractAuth
-from .client import FordConnect
+from .client import FordConnect, parse_telemetry
 from .consent import consent_expires
 from .exceptions import (
     FordConnectAuthenticationError,
@@ -80,6 +80,7 @@ __all__ = [
     "Window",
     "WindowRange",
     "consent_expires",
+    "parse_telemetry",
     "supported_features",
     "supported_wheels",
 ]

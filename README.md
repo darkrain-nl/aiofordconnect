@@ -29,6 +29,11 @@ responses unparsed, for diagnostics: the telemetry holds far more metrics than
 the models read. They include the VIN, `vehicleId` and position, so redact
 before sharing.
 
+`parse_telemetry(data)` turns such a raw telemetry response into `Telemetry`,
+exactly as `async_get_telemetry()` does. Poll the raw response and parse it
+yourself to keep both without a second request: Ford rate limits repeated
+telemetry reads.
+
 ## Authentication
 
 The library does no OAuth itself. Subclass `AbstractAuth` and return a valid

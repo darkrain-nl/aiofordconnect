@@ -19,6 +19,7 @@ from aiofordconnect import (
     VehicleDoor,
     VehicleWheel,
     auth,
+    parse_telemetry,
 )
 
 from .conftest import FakeApi, StaticAuth, load_fixture
@@ -274,3 +275,25 @@ async def test_rate_limit_logging(
     )
     assert "secret" not in caplog.text
     assert "test-token" not in caplog.text
+
+
+async def test_parse_telemetry(
+    client: FordConnect, api: FakeApi, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, "aiofordconnect.client")
+    api.reply("telemetry", load_fixture("telemetry.json"))
+
+    assert (
+        parse_telemetry(load_fixture("telemetry.json"))
+        == await client.async_get_telemetry()
+    )
+    assert caplog.messages[0] == (
+        "Telemetry updated at 2026-12-16T17:01:42.535000+00:00"
+    )
+    assert caplog.messages[:2] == caplog.messages[2:]
+
+
+@pytest.mark.parametrize("data", [{}, {"updateTime": "never", "metrics": {}}])
+def test_parse_telemetry_unexpected(data: dict[str, object]) -> None:
+    with pytest.raises(FordConnectError, match="Unexpected response"):
+        parse_telemetry(data)
