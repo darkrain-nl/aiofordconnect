@@ -24,6 +24,11 @@ vehicle its owner consented to.
 Values newer than this library map to `UNRECOGNIZED` instead of failing the
 whole response.
 
+`async_get_garage_json()` and `async_get_telemetry_json()` return the same
+responses unparsed, for diagnostics: the telemetry holds far more metrics than
+the models read. They include the VIN, `vehicleId` and position, so redact
+before sharing.
+
 ## Authentication
 
 The library does no OAuth itself. Subclass `AbstractAuth` and return a valid
@@ -56,6 +61,14 @@ Errors are `FordConnectAuthenticationError` (401 or 403),
 `FordConnectRateLimitError` (429), `FordConnectConnectionError` (network or
 timeout) and `FordConnectError` for anything else, including a response the
 models cannot read.
+
+## Debug logging
+
+At debug level the `aiofordconnect` logger records each request's path, HTTP
+status (or connection error) and duration, a rate limit response's body and
+rate limit headers, and for each telemetry read its update time, the metrics
+it lacks and those over an hour (`STALE_METRIC_AGE`) behind it. It never logs
+the access token, VIN, `vehicleId` or position.
 
 ## Derived values
 
