@@ -5,7 +5,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Any, Self
 
 from mashumaro import DataClassDictMixin
 from mashumaro.types import Alias
@@ -425,6 +425,42 @@ class Metrics(DataClassDictMixin):
     position: Metric[PositionValue] | None = None
     configurations: Configurations | None = None
 
+    def reports(self) -> dict[str, list[Metric[Any]]]:
+        """Return each field's reports, an empty list when not reported."""
+        return {
+            "xev_battery_state_of_charge": _listed(self.xev_battery_state_of_charge),
+            "xev_battery_range": _listed(self.xev_battery_range),
+            "xev_battery_charge_display_status": _listed(
+                self.xev_battery_charge_display_status
+            ),
+            "xev_plug_charger_status": _listed(self.xev_plug_charger_status),
+            "xev_battery_charger_voltage_output": _listed(
+                self.xev_battery_charger_voltage_output
+            ),
+            "xev_battery_charger_current_output": _listed(
+                self.xev_battery_charger_current_output
+            ),
+            "xev_battery_time_to_full_charge": _listed(
+                self.xev_battery_time_to_full_charge
+            ),
+            "battery_state_of_charge": _listed(self.battery_state_of_charge),
+            "battery_voltage": _listed(self.battery_voltage),
+            "odometer": _listed(self.odometer),
+            "outside_temperature": _listed(self.outside_temperature),
+            "door_lock_status": list(self.door_lock_status),
+            "door_status": list(self.door_status),
+            "hood_status": _listed(self.hood_status),
+            "window_status": list(self.window_status),
+            "tire_pressure_system_status": list(self.tire_pressure_system_status),
+            "tire_pressure": list(self.tire_pressure),
+            "position": _listed(self.position),
+            "xev_departure_schedules_setting": _listed(
+                self.configurations.xev_departure_schedules_setting
+                if self.configurations
+                else None
+            ),
+        }
+
     @property
     def charging_power(self) -> float | None:
         """Return the charger's output in W, from its voltage and current."""
@@ -541,6 +577,11 @@ TIRE_PRESSURE_PROBLEM: dict[TirePressureSystemStatus, bool | None] = {
     TirePressureSystemStatus.LOW_TIRE_PRESSURE: True,
     TirePressureSystemStatus.UNRECOGNIZED: None,
 }
+
+
+def _listed(metric: Metric[Any] | None) -> list[Metric[Any]]:
+    """Return a single optional metric as a list of reports."""
+    return [] if metric is None else [metric]
 
 
 def _any(states: Iterable[bool | None]) -> bool | None:

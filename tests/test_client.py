@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 
 import pytest
@@ -133,14 +134,20 @@ async def test_connection_error() -> None:
 
 
 async def test_timeout(
-    client: FordConnect, api: FakeApi, monkeypatch: pytest.MonkeyPatch
+    client: FordConnect,
+    api: FakeApi,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, "aiofordconnect")
     monkeypatch.setattr(auth, "REQUEST_TIMEOUT", ClientTimeout(total=0.01))
     api.delay = 1
     api.reply("telemetry", {})
 
     with pytest.raises(FordConnectConnectionError):
         await client.async_get_telemetry()
+
+    assert caplog.messages[0].startswith("GET telemetry: TimeoutError() after 0.0")
 
 
 @pytest.mark.parametrize("payload", [{"vin": "X"}, [], {"updateTime": "never"}])
@@ -151,3 +158,119 @@ async def test_unexpected_response(
 
     with pytest.raises(FordConnectError, match="Unexpected response"):
         await client.async_get_vehicle()
+
+
+async def test_raw_json(client: FordConnect, api: FakeApi) -> None:
+    api.reply("garage", load_fixture("garage.json"))
+    api.reply("telemetry", load_fixture("telemetry.json"))
+
+    assert await client.async_get_garage_json() == load_fixture("garage.json")
+    assert await client.async_get_telemetry_json() == load_fixture("telemetry.json")
+
+
+async def test_raw_json_not_an_object(client: FordConnect, api: FakeApi) -> None:
+    api.reply("telemetry", [])
+
+    with pytest.raises(FordConnectError, match="Unexpected response: list"):
+        await client.async_get_telemetry_json()
+
+
+async def test_debug_logging(
+    client: FordConnect, api: FakeApi, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, "aiofordconnect")
+    api.reply("garage", load_fixture("garage.json"))
+    api.reply("telemetry", load_fixture("telemetry.json"))
+
+    await client.async_get_vehicle()
+    await client.async_get_telemetry()
+
+    assert caplog.messages[0].startswith("GET garage: HTTP 200 in ")
+    assert caplog.messages[1].startswith("GET telemetry: HTTP 200 in ")
+    assert caplog.messages[2:] == [
+        "Telemetry updated at 2026-12-16T17:01:42.535000+00:00",
+        "Metrics over 1:00:00 behind the telemetry: "
+        "battery_state_of_charge at 2026-12-15T12:55:06+00:00, "
+        "door_lock_status at 2026-12-15T12:55:06+00:00, "
+        "door_status at 2026-12-15T12:55:06+00:00, "
+        "hood_status at 2026-12-15T12:55:06+00:00, "
+        "window_status at 2026-12-15T12:55:06+00:00, "
+        "tire_pressure_system_status at 2026-12-15T12:55:06+00:00, "
+        "tire_pressure at 2026-12-15T12:55:06+00:00",
+    ]
+    for secret in (
+        "test-token",
+        "WF0FXXTESTVIN0001",
+        "00000000-0000-4000-8000-000000000001",
+        "52.3731",
+        "4.8922",
+    ):
+        assert secret not in caplog.text
+
+
+async def test_debug_logging_missing_metrics(
+    client: FordConnect, api: FakeApi, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, "aiofordconnect.client")
+    api.reply(
+        "telemetry",
+        {
+            "updateTime": "2026-12-16T17:00:00Z",
+            "metrics": {
+                "odometer": {"updateTime": "2026-12-16T16:30:00Z", "value": 779},
+                "doorStatus": [],
+            },
+        },
+    )
+
+    await client.async_get_telemetry()
+
+    assert caplog.messages == [
+        "Telemetry updated at 2026-12-16T17:00:00+00:00",
+        "Missing metrics: xev_battery_state_of_charge, xev_battery_range, "
+        "xev_battery_charge_display_status, xev_plug_charger_status, "
+        "xev_battery_charger_voltage_output, xev_battery_charger_current_output, "
+        "xev_battery_time_to_full_charge, battery_state_of_charge, "
+        "battery_voltage, outside_temperature, door_lock_status, door_status, "
+        "hood_status, window_status, tire_pressure_system_status, "
+        "tire_pressure, position, xev_departure_schedules_setting",
+    ]
+
+
+async def test_no_telemetry_logging_above_debug(
+    client: FordConnect, api: FakeApi, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, "aiofordconnect")
+    api.reply("telemetry", load_fixture("telemetry.json"))
+
+    await client.async_get_telemetry()
+
+    assert caplog.messages == []
+
+
+async def test_rate_limit_logging(
+    client: FordConnect, api: FakeApi, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, "aiofordconnect")
+    api.reply(
+        "telemetry",
+        '{"message": "slow down"}',
+        429,
+        {
+            "Retry-After": "60",
+            "x-ratelimit-remaining": "0",
+            "RateLimit-Policy": "100;w=86400",
+            "Set-Cookie": "session=secret",
+        },
+    )
+
+    with pytest.raises(FordConnectRateLimitError, match="slow down"):
+        await client.async_get_telemetry()
+
+    assert caplog.messages[1] == (
+        'Rate limited, body: {"message": "slow down"}, headers: '
+        "{'Retry-After': '60', 'X-RateLimit-Remaining': '0', "
+        "'RateLimit-Policy': '100;w=86400'}"
+    )
+    assert "secret" not in caplog.text
+    assert "test-token" not in caplog.text

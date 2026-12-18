@@ -327,3 +327,27 @@ def test_departure_schedules_and_location_not_reported() -> None:
         _metrics(configurations={"remoteStartRunDurationSetting": {}})
     ).departure_schedules is None
     assert _metrics(position=None).location is None
+
+
+def test_reports() -> None:
+    assert {name: len(reports) for name, reports in _metrics().reports().items()} == {
+        "xev_battery_state_of_charge": 1,
+        "xev_battery_range": 1,
+        "xev_battery_charge_display_status": 1,
+        "xev_plug_charger_status": 1,
+        "xev_battery_charger_voltage_output": 1,
+        "xev_battery_charger_current_output": 1,
+        "xev_battery_time_to_full_charge": 1,
+        "battery_state_of_charge": 1,
+        "battery_voltage": 1,
+        "odometer": 1,
+        "outside_temperature": 1,
+        "door_lock_status": 2,
+        "door_status": 6,
+        "hood_status": 1,
+        "window_status": 4,
+        "tire_pressure_system_status": 1,
+        "tire_pressure": 4,
+        "position": 1,
+        "xev_departure_schedules_setting": 1,
+    }

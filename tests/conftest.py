@@ -35,11 +35,18 @@ class FakeApi:
         await asyncio.sleep(self.delay)
         return self.responses[request.match_info["path"]]
 
-    def reply(self, path: str, payload: Any = None, status: int = 200) -> None:
+    def reply(
+        self,
+        path: str,
+        payload: Any = None,
+        status: int = 200,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         """Set the response for a path."""
         self.responses[path] = web.Response(
             status=status,
             text=payload if isinstance(payload, str) else json.dumps(payload),
+            headers=headers,
         )
 
 
