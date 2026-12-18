@@ -59,6 +59,94 @@ class PlugStatus(FordEnum):
     UNRECOGNIZED = "UNRECOGNIZED"
 
 
+class ChargeStationPowerType(FordEnum):
+    """Kind of power the charge station supplies."""
+
+    UNKNOWN = "UNKNOWN"
+    AC_BASIC = "AC_BASIC"
+    AC_SMART = "AC_SMART"
+    DC_FAST = "DC_FAST"
+    WIRELESS = "WIRELESS"
+    UNRECOGNIZED = "UNRECOGNIZED"
+
+
+class ChargeStationCommunicationStatus(FordEnum):
+    """State of the link between vehicle and charge station."""
+
+    UNKNOWN = "UNKNOWN"
+    FAULT = "FAULT"
+    NOT_COMPATIBLE = "NOT_COMPATIBLE"
+    NOT_DETECTED = "NOT_DETECTED"
+    DIGITAL_COMMUNICATION_ESTABLISHED = "DIGITAL_COMMUNICATION_ESTABLISHED"
+    DIGITAL_COMMUNICATION_ENDED = "DIGITAL_COMMUNICATION_ENDED"
+    STATION_READY = "STATION_READY"
+    CHARGING = "CHARGING"
+    CHARGING_PAUSED = "CHARGING_PAUSED"
+    UNRECOGNIZED = "UNRECOGNIZED"
+
+
+class IgnitionStatus(FordEnum):
+    """Position of the ignition."""
+
+    UNKNOWN = "UNKNOWN"
+    OFF = "OFF"
+    ACCESSORY = "ACCESSORY"
+    ON = "ON"
+    UNRECOGNIZED = "UNRECOGNIZED"
+
+
+class GearLeverPosition(FordEnum):
+    """Position of the gear lever."""
+
+    UNKNOWN = "UNKNOWN"
+    PARK = "PARK"
+    REVERSE = "REVERSE"
+    NEUTRAL = "NEUTRAL"
+    DRIVE = "DRIVE"
+    SPORT = "SPORT"
+    LOW = "LOW"
+    NOT_GEAR_1 = "NOT_GEAR_1"
+    NOT_GEAR_2 = "NOT_GEAR_2"
+    NOT_GEAR_3 = "NOT_GEAR_3"
+    NOT_GEAR_4 = "NOT_GEAR_4"
+    NOT_GEAR_5 = "NOT_GEAR_5"
+    NOT_GEAR_6 = "NOT_GEAR_6"
+    GEAR_1 = "GEAR_1"
+    GEAR_2 = "GEAR_2"
+    GEAR_3 = "GEAR_3"
+    GEAR_4 = "GEAR_4"
+    GEAR_5 = "GEAR_5"
+    GEAR_6 = "GEAR_6"
+    GEAR_7 = "GEAR_7"
+    GEAR_8 = "GEAR_8"
+    GEAR_9 = "GEAR_9"
+    GEAR_10 = "GEAR_10"
+    GEAR_11 = "GEAR_11"
+    GEAR_12 = "GEAR_12"
+    GEAR_13 = "GEAR_13"
+    GEAR_14 = "GEAR_14"
+    GEAR_15 = "GEAR_15"
+    GEAR_16 = "GEAR_16"
+    GEAR_17 = "GEAR_17"
+    GEAR_18 = "GEAR_18"
+    GEAR_19 = "GEAR_19"
+    GEAR_20 = "GEAR_20"
+    GEAR_21 = "GEAR_21"
+    GEAR_22 = "GEAR_22"
+    GEAR_23 = "GEAR_23"
+    GEAR_24 = "GEAR_24"
+    UNRECOGNIZED = "UNRECOGNIZED"
+
+
+class TripProgress(FordEnum):
+    """Whether a trip value belongs to a running or ended trip."""
+
+    UNKNOWN = "UNKNOWN"
+    TRIP_IN_PROGRESS = "TRIP_IN_PROGRESS"
+    TRIP_END = "TRIP_END"
+    UNRECOGNIZED = "UNRECOGNIZED"
+
+
 class LockStatus(FordEnum):
     """Lock state of a door."""
 
@@ -219,6 +307,13 @@ class Window(Metric[WindowRange]):
         if (double_range := self.value.double_range) is None:
             return None
         return double_range.lower_bound != 0 or double_range.upper_bound != 0
+
+
+@dataclass
+class Trip(Metric[float]):
+    """Value accumulated over the current or last trip."""
+
+    trip_progress: Annotated[TripProgress, Alias("tripProgress")] = TripProgress.UNKNOWN
 
 
 @dataclass
@@ -398,6 +493,34 @@ class Metrics(DataClassDictMixin):
     xev_battery_time_to_full_charge: Annotated[
         Metric[float] | None, Alias("xevBatteryTimeToFullCharge")
     ] = None
+    xev_battery_temperature: Annotated[
+        Metric[float] | None, Alias("xevBatteryTemperature")
+    ] = None
+    xev_battery_actual_state_of_charge: Annotated[
+        Metric[float] | None, Alias("xevBatteryActualStateOfCharge")
+    ] = None
+    xev_battery_maximum_range: Annotated[
+        Metric[float] | None, Alias("xevBatteryMaximumRange")
+    ] = None
+    xev_battery_voltage: Annotated[Metric[float] | None, Alias("xevBatteryVoltage")] = (
+        None
+    )
+    xev_battery_io_current: Annotated[
+        Metric[float] | None, Alias("xevBatteryIoCurrent")
+    ] = None
+    xev_charge_station_power_type: Annotated[
+        Metric[ChargeStationPowerType] | None, Alias("xevChargeStationPowerType")
+    ] = None
+    xev_charge_station_communication_status: Annotated[
+        Metric[ChargeStationCommunicationStatus] | None,
+        Alias("xevChargeStationCommunicationStatus"),
+    ] = None
+    trip_xev_battery_distance_accumulated: Annotated[
+        Trip | None, Alias("tripXevBatteryDistanceAccumulated")
+    ] = None
+    trip_xev_battery_range_regenerated: Annotated[
+        Trip | None, Alias("tripXevBatteryRangeRegenerated")
+    ] = None
     battery_state_of_charge: Annotated[
         Metric[float] | None, Alias("batteryStateOfCharge")
     ] = None
@@ -423,6 +546,12 @@ class Metrics(DataClassDictMixin):
         default_factory=list
     )
     position: Metric[PositionValue] | None = None
+    ignition_status: Annotated[
+        Metric[IgnitionStatus] | None, Alias("ignitionStatus")
+    ] = None
+    gear_lever_position: Annotated[
+        Metric[GearLeverPosition] | None, Alias("gearLeverPosition")
+    ] = None
     configurations: Configurations | None = None
 
     def reports(self) -> dict[str, list[Metric[Any]]]:
@@ -443,6 +572,25 @@ class Metrics(DataClassDictMixin):
             "xev_battery_time_to_full_charge": _listed(
                 self.xev_battery_time_to_full_charge
             ),
+            "xev_battery_temperature": _listed(self.xev_battery_temperature),
+            "xev_battery_actual_state_of_charge": _listed(
+                self.xev_battery_actual_state_of_charge
+            ),
+            "xev_battery_maximum_range": _listed(self.xev_battery_maximum_range),
+            "xev_battery_voltage": _listed(self.xev_battery_voltage),
+            "xev_battery_io_current": _listed(self.xev_battery_io_current),
+            "xev_charge_station_power_type": _listed(
+                self.xev_charge_station_power_type
+            ),
+            "xev_charge_station_communication_status": _listed(
+                self.xev_charge_station_communication_status
+            ),
+            "trip_xev_battery_distance_accumulated": _listed(
+                self.trip_xev_battery_distance_accumulated
+            ),
+            "trip_xev_battery_range_regenerated": _listed(
+                self.trip_xev_battery_range_regenerated
+            ),
             "battery_state_of_charge": _listed(self.battery_state_of_charge),
             "battery_voltage": _listed(self.battery_voltage),
             "odometer": _listed(self.odometer),
@@ -454,6 +602,8 @@ class Metrics(DataClassDictMixin):
             "tire_pressure_system_status": list(self.tire_pressure_system_status),
             "tire_pressure": list(self.tire_pressure),
             "position": _listed(self.position),
+            "ignition_status": _listed(self.ignition_status),
+            "gear_lever_position": _listed(self.gear_lever_position),
             "xev_departure_schedules_setting": _listed(
                 self.configurations.xev_departure_schedules_setting
                 if self.configurations
@@ -469,6 +619,15 @@ class Metrics(DataClassDictMixin):
         ) is None:
             return None
         return voltage.value * current.value
+
+    @property
+    def battery_power(self) -> float | None:
+        """Return battery power in W, positive charging, unlike Ford's current."""
+        if (voltage := self.xev_battery_voltage) is None or (
+            current := self.xev_battery_io_current
+        ) is None:
+            return None
+        return -(voltage.value * current.value)
 
     @property
     def charge_end_time(self) -> datetime | None:

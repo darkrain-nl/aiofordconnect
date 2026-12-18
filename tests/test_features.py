@@ -23,6 +23,8 @@ COMMON = {
     Feature.WINDOWS,
     Feature.TIRE_PRESSURE,
     Feature.POSITION,
+    Feature.IGNITION,
+    Feature.GEAR_LEVER,
 }
 
 
@@ -43,7 +45,15 @@ def test_puma_supports_everything() -> None:
         _vehicle("BEV"), Telemetry.from_dict(load_fixture("telemetry.json"))
     ) == COMMON | {
         Feature.EV_BATTERY,
+        Feature.EV_BATTERY_TEMPERATURE,
+        Feature.EV_BATTERY_ACTUAL_STATE_OF_CHARGE,
+        Feature.EV_BATTERY_MAXIMUM_RANGE,
+        Feature.EV_BATTERY_POWER,
         Feature.CHARGING,
+        Feature.CHARGE_STATION_POWER_TYPE,
+        Feature.CHARGE_STATION_COMMUNICATION,
+        Feature.TRIP_DISTANCE,
+        Feature.TRIP_RANGE_REGENERATED,
         Feature.DEPARTURE_SCHEDULE,
     }
 
@@ -86,6 +96,34 @@ def test_either_metric_is_enough(removed: str, feature: Feature) -> None:
     del telemetry["metrics"][removed]
 
     assert feature in supported_features(
+        _vehicle("BEV"), Telemetry.from_dict(telemetry)
+    )
+
+
+@pytest.mark.parametrize(
+    ("removed", "feature"),
+    [
+        ("xevBatteryTemperature", Feature.EV_BATTERY_TEMPERATURE),
+        ("xevBatteryActualStateOfCharge", Feature.EV_BATTERY_ACTUAL_STATE_OF_CHARGE),
+        ("xevBatteryMaximumRange", Feature.EV_BATTERY_MAXIMUM_RANGE),
+        ("xevBatteryVoltage", Feature.EV_BATTERY_POWER),
+        ("xevBatteryIoCurrent", Feature.EV_BATTERY_POWER),
+        ("xevChargeStationPowerType", Feature.CHARGE_STATION_POWER_TYPE),
+        (
+            "xevChargeStationCommunicationStatus",
+            Feature.CHARGE_STATION_COMMUNICATION,
+        ),
+        ("tripXevBatteryDistanceAccumulated", Feature.TRIP_DISTANCE),
+        ("tripXevBatteryRangeRegenerated", Feature.TRIP_RANGE_REGENERATED),
+        ("ignitionStatus", Feature.IGNITION),
+        ("gearLeverPosition", Feature.GEAR_LEVER),
+    ],
+)
+def test_feature_needs_its_metric(removed: str, feature: Feature) -> None:
+    telemetry = load_fixture("telemetry.json")
+    del telemetry["metrics"][removed]
+
+    assert feature not in supported_features(
         _vehicle("BEV"), Telemetry.from_dict(telemetry)
     )
 

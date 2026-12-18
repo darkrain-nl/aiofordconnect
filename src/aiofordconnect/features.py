@@ -10,7 +10,15 @@ class Feature(StrEnum):
     """Group of values a vehicle can report."""
 
     EV_BATTERY = "ev_battery"
+    EV_BATTERY_TEMPERATURE = "ev_battery_temperature"
+    EV_BATTERY_ACTUAL_STATE_OF_CHARGE = "ev_battery_actual_state_of_charge"
+    EV_BATTERY_MAXIMUM_RANGE = "ev_battery_maximum_range"
+    EV_BATTERY_POWER = "ev_battery_power"
     CHARGING = "charging"
+    CHARGE_STATION_POWER_TYPE = "charge_station_power_type"
+    CHARGE_STATION_COMMUNICATION = "charge_station_communication"
+    TRIP_DISTANCE = "trip_distance"
+    TRIP_RANGE_REGENERATED = "trip_range_regenerated"
     DEPARTURE_SCHEDULE = "departure_schedule"
     LOW_VOLTAGE_BATTERY = "low_voltage_battery"
     ODOMETER = "odometer"
@@ -21,11 +29,21 @@ class Feature(StrEnum):
     WINDOWS = "windows"
     TIRE_PRESSURE = "tire_pressure"
     POSITION = "position"
+    IGNITION = "ignition"
+    GEAR_LEVER = "gear_lever"
 
 
 ELECTRIC_FEATURES = {
     Feature.EV_BATTERY,
+    Feature.EV_BATTERY_TEMPERATURE,
+    Feature.EV_BATTERY_ACTUAL_STATE_OF_CHARGE,
+    Feature.EV_BATTERY_MAXIMUM_RANGE,
+    Feature.EV_BATTERY_POWER,
     Feature.CHARGING,
+    Feature.CHARGE_STATION_POWER_TYPE,
+    Feature.CHARGE_STATION_COMMUNICATION,
+    Feature.TRIP_DISTANCE,
+    Feature.TRIP_RANGE_REGENERATED,
     Feature.DEPARTURE_SCHEDULE,
 }
 
@@ -34,9 +52,31 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
         metrics.xev_battery_state_of_charge is not None
         or metrics.xev_battery_range is not None
     ),
+    Feature.EV_BATTERY_TEMPERATURE: lambda metrics: (
+        metrics.xev_battery_temperature is not None
+    ),
+    Feature.EV_BATTERY_ACTUAL_STATE_OF_CHARGE: lambda metrics: (
+        metrics.xev_battery_actual_state_of_charge is not None
+    ),
+    Feature.EV_BATTERY_MAXIMUM_RANGE: lambda metrics: (
+        metrics.xev_battery_maximum_range is not None
+    ),
+    Feature.EV_BATTERY_POWER: lambda metrics: metrics.battery_power is not None,
     Feature.CHARGING: lambda metrics: (
         metrics.xev_battery_charge_display_status is not None
         or metrics.xev_plug_charger_status is not None
+    ),
+    Feature.CHARGE_STATION_POWER_TYPE: lambda metrics: (
+        metrics.xev_charge_station_power_type is not None
+    ),
+    Feature.CHARGE_STATION_COMMUNICATION: lambda metrics: (
+        metrics.xev_charge_station_communication_status is not None
+    ),
+    Feature.TRIP_DISTANCE: lambda metrics: (
+        metrics.trip_xev_battery_distance_accumulated is not None
+    ),
+    Feature.TRIP_RANGE_REGENERATED: lambda metrics: (
+        metrics.trip_xev_battery_range_regenerated is not None
     ),
     Feature.DEPARTURE_SCHEDULE: lambda metrics: metrics.departure_schedules is not None,
     Feature.LOW_VOLTAGE_BATTERY: lambda metrics: (
@@ -55,6 +95,8 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
         metrics.tire_pressure_system_status or metrics.tire_pressure
     ),
     Feature.POSITION: lambda metrics: metrics.location is not None,
+    Feature.IGNITION: lambda metrics: metrics.ignition_status is not None,
+    Feature.GEAR_LEVER: lambda metrics: metrics.gear_lever_position is not None,
 }
 
 
