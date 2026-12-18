@@ -233,7 +233,7 @@ async def test_debug_logging_missing_metrics(
         "xev_battery_time_to_full_charge, battery_state_of_charge, "
         "battery_voltage, outside_temperature, door_lock_status, door_status, "
         "hood_status, window_status, tire_pressure_system_status, "
-        "tire_pressure, position, configurations",
+        "tire_pressure, position, xev_departure_schedules_setting",
     ]
 
 

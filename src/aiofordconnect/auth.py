@@ -57,7 +57,7 @@ class AbstractAuth(ABC):
                 }:
                     raise FordConnectAuthenticationError(await response.text())
                 if response.status == HTTPStatus.TOO_MANY_REQUESTS:
-                    raise FordConnectRateLimitError(await _rate_limit_body(response))
+                    raise FordConnectRateLimitError(await _log_rate_limit(response))
                 if not response.ok:
                     raise FordConnectError(
                         f"{response.status}: {await response.text()}"
@@ -70,7 +70,7 @@ class AbstractAuth(ABC):
             raise FordConnectConnectionError(str(err)) from err
 
 
-async def _rate_limit_body(response: ClientResponse) -> str:
+async def _log_rate_limit(response: ClientResponse) -> str:
     """Log a rate limit response's body and its rate limit headers."""
     body = await response.text()
     _LOGGER.debug(

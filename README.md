@@ -83,6 +83,8 @@ computes them the same way:
   `hood_open`, `is_plugged_in`: `True` or `False` from the values that are
   reported, `None` when none is.
 - `departure_schedules` and `location`: shortcuts into the nested reports.
+- `reports()`: every field's reports as a list, empty when not reported,
+  each with its own `update_time`.
 
 `Vehicle.display_name` is the owner's nickname, else make and model.
 `supported_wheels(telemetry)` lists the wheels with a tire pressure.

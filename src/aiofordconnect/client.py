@@ -1,7 +1,7 @@
 """Client for the Ford Connect Query API."""
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from mashumaro import DataClassDictMixin
@@ -9,7 +9,7 @@ from mashumaro.exceptions import MissingField
 
 from .auth import AbstractAuth
 from .exceptions import FordConnectError
-from .models import Metric, Telemetry, Vehicle
+from .models import Telemetry, Vehicle
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,30 +61,18 @@ def _log_telemetry(telemetry: Telemetry) -> None:
     if not _LOGGER.isEnabledFor(logging.DEBUG):
         return
     _LOGGER.debug("Telemetry updated at %s", telemetry.update_time.isoformat())
-    if missing := [
-        name for name, value in vars(telemetry.metrics).items() if not value
-    ]:
+    reports = telemetry.metrics.reports()
+    if missing := [name for name, metrics in reports.items() if not metrics]:
         _LOGGER.debug("Missing metrics: %s", ", ".join(missing))
     if stale := [
         f"{name} at {oldest.isoformat()}"
-        for name, value in vars(telemetry.metrics).items()
-        if (oldest := _oldest_report(value))
-        and oldest < telemetry.update_time - STALE_METRIC_AGE
+        for name, metrics in reports.items()
+        if metrics
+        and (oldest := min(metric.update_time for metric in metrics))
+        < telemetry.update_time - STALE_METRIC_AGE
     ]:
         _LOGGER.debug(
             "Metrics over %s behind the telemetry: %s",
             STALE_METRIC_AGE,
             ", ".join(stale),
         )
-
-
-def _oldest_report(value: object) -> datetime | None:
-    """Return the oldest update time of a metric or list of metrics."""
-    return min(
-        (
-            report.update_time
-            for report in (value if isinstance(value, list) else [value])
-            if isinstance(report, Metric)
-        ),
-        default=None,
-    )
