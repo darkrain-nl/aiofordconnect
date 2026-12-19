@@ -49,12 +49,16 @@ def test_puma_supports_everything() -> None:
         Feature.EV_BATTERY_ACTUAL_STATE_OF_CHARGE,
         Feature.EV_BATTERY_MAXIMUM_RANGE,
         Feature.EV_BATTERY_POWER,
+        Feature.EV_BATTERY_ENERGY_REMAINING,
         Feature.CHARGING,
         Feature.CHARGE_STATION_POWER_TYPE,
         Feature.CHARGE_STATION_COMMUNICATION,
         Feature.TRIP_DISTANCE,
         Feature.TRIP_RANGE_REGENERATED,
         Feature.DEPARTURE_SCHEDULE,
+        Feature.DEPARTURE_PRECONDITIONING,
+        Feature.VEHICLE_CONDITIONING,
+        Feature.CABIN_TEMPERATURE,
     }
 
 
@@ -108,6 +112,9 @@ def test_either_metric_is_enough(removed: str, feature: Feature) -> None:
         ("xevBatteryMaximumRange", Feature.EV_BATTERY_MAXIMUM_RANGE),
         ("xevBatteryVoltage", Feature.EV_BATTERY_POWER),
         ("xevBatteryIoCurrent", Feature.EV_BATTERY_POWER),
+        ("xevBatteryEnergyRemaining", Feature.EV_BATTERY_ENERGY_REMAINING),
+        ("xevBatteryChargeDisplayStatus", Feature.VEHICLE_CONDITIONING),
+        ("ambientTemp", Feature.CABIN_TEMPERATURE),
         ("xevChargeStationPowerType", Feature.CHARGE_STATION_POWER_TYPE),
         (
             "xevChargeStationCommunicationStatus",
@@ -161,6 +168,18 @@ def test_supported_wheels_skips_non_wheels() -> None:
             )
         )
         == set()
+    )
+
+
+def test_departures_without_preconditioning_are_not_supported() -> None:
+    telemetry = load_fixture("telemetry.json")
+    for schedule in telemetry["metrics"]["configurations"][
+        "xevDepartureSchedulesSetting"
+    ]["value"]["departureLocations"][0]["departureSchedules"]:
+        del schedule["oemData"]
+
+    assert Feature.DEPARTURE_PRECONDITIONING not in supported_features(
+        _vehicle("BEV"), Telemetry.from_dict(telemetry)
     )
 
 

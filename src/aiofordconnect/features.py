@@ -14,12 +14,16 @@ class Feature(StrEnum):
     EV_BATTERY_ACTUAL_STATE_OF_CHARGE = "ev_battery_actual_state_of_charge"
     EV_BATTERY_MAXIMUM_RANGE = "ev_battery_maximum_range"
     EV_BATTERY_POWER = "ev_battery_power"
+    EV_BATTERY_ENERGY_REMAINING = "ev_battery_energy_remaining"
     CHARGING = "charging"
     CHARGE_STATION_POWER_TYPE = "charge_station_power_type"
     CHARGE_STATION_COMMUNICATION = "charge_station_communication"
     TRIP_DISTANCE = "trip_distance"
     TRIP_RANGE_REGENERATED = "trip_range_regenerated"
     DEPARTURE_SCHEDULE = "departure_schedule"
+    DEPARTURE_PRECONDITIONING = "departure_preconditioning"
+    VEHICLE_CONDITIONING = "vehicle_conditioning"
+    CABIN_TEMPERATURE = "cabin_temperature"
     LOW_VOLTAGE_BATTERY = "low_voltage_battery"
     ODOMETER = "odometer"
     OUTSIDE_TEMPERATURE = "outside_temperature"
@@ -39,12 +43,16 @@ ELECTRIC_FEATURES = {
     Feature.EV_BATTERY_ACTUAL_STATE_OF_CHARGE,
     Feature.EV_BATTERY_MAXIMUM_RANGE,
     Feature.EV_BATTERY_POWER,
+    Feature.EV_BATTERY_ENERGY_REMAINING,
     Feature.CHARGING,
     Feature.CHARGE_STATION_POWER_TYPE,
     Feature.CHARGE_STATION_COMMUNICATION,
     Feature.TRIP_DISTANCE,
     Feature.TRIP_RANGE_REGENERATED,
     Feature.DEPARTURE_SCHEDULE,
+    Feature.DEPARTURE_PRECONDITIONING,
+    Feature.VEHICLE_CONDITIONING,
+    Feature.CABIN_TEMPERATURE,
 }
 
 REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
@@ -62,6 +70,9 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
         metrics.xev_battery_maximum_range is not None
     ),
     Feature.EV_BATTERY_POWER: lambda metrics: metrics.battery_power is not None,
+    Feature.EV_BATTERY_ENERGY_REMAINING: lambda metrics: (
+        metrics.xev_battery_energy_remaining is not None
+    ),
     Feature.CHARGING: lambda metrics: (
         metrics.xev_battery_charge_display_status is not None
         or metrics.xev_plug_charger_status is not None
@@ -79,6 +90,14 @@ REPORTED: dict[Feature, Callable[[Metrics], bool]] = {
         metrics.trip_xev_battery_range_regenerated is not None
     ),
     Feature.DEPARTURE_SCHEDULE: lambda metrics: metrics.departure_schedules is not None,
+    Feature.DEPARTURE_PRECONDITIONING: lambda metrics: (
+        metrics.departure_schedules is not None
+        and metrics.departure_schedules.reports_preconditioning
+    ),
+    Feature.VEHICLE_CONDITIONING: lambda metrics: (
+        metrics.xev_battery_charge_display_status is not None
+    ),
+    Feature.CABIN_TEMPERATURE: lambda metrics: metrics.ambient_temp is not None,
     Feature.LOW_VOLTAGE_BATTERY: lambda metrics: (
         metrics.battery_state_of_charge is not None
         or metrics.battery_voltage is not None

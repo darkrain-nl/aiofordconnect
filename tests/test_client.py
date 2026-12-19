@@ -22,6 +22,7 @@ from aiofordconnect import (
     PlugStatus,
     TirePressureSystemStatus,
     TripProgress,
+    VehicleConditioningType,
     VehicleDoor,
     VehicleWheel,
     auth,
@@ -63,6 +64,10 @@ async def test_telemetry(client: FordConnect, api: FakeApi) -> None:
     assert metrics.xev_battery_range.value == 239.1
     assert metrics.xev_battery_charge_display_status is not None
     assert metrics.xev_battery_charge_display_status.value is ChargeDisplayStatus.PAUSED
+    assert (
+        metrics.xev_battery_charge_display_status.xev_vehicle_conditioning_type
+        is VehicleConditioningType.OFF
+    )
     assert metrics.xev_plug_charger_status is not None
     assert metrics.xev_plug_charger_status.value is PlugStatus.CONNECTED
     assert metrics.xev_battery_charger_voltage_output is not None
@@ -79,6 +84,8 @@ async def test_telemetry(client: FordConnect, api: FakeApi) -> None:
     assert metrics.odometer.value == 779.0
     assert metrics.outside_temperature is not None
     assert metrics.outside_temperature.value == 9.0
+    assert metrics.ambient_temp is not None
+    assert metrics.ambient_temp.value == 0.0
     assert [(lock.vehicle_door, lock.value) for lock in metrics.door_lock_status] == [
         (VehicleDoor.ALL_DOORS, LockStatus.UNLOCKED),
         (VehicleDoor.UNSPECIFIED_FRONT, LockStatus.UNLOCKED),
@@ -124,6 +131,8 @@ def test_telemetry_battery_station_trip_and_drive() -> None:
     assert metrics.xev_battery_voltage.value == 351.0
     assert metrics.xev_battery_io_current is not None
     assert metrics.xev_battery_io_current.value == 0.080078125
+    assert metrics.xev_battery_energy_remaining is not None
+    assert metrics.xev_battery_energy_remaining.value == 31.9
     assert metrics.xev_charge_station_power_type is not None
     assert (
         metrics.xev_charge_station_power_type.value is ChargeStationPowerType.AC_BASIC
@@ -296,11 +305,12 @@ async def test_debug_logging_missing_metrics(
         "xev_battery_time_to_full_charge, xev_battery_temperature, "
         "xev_battery_actual_state_of_charge, xev_battery_maximum_range, "
         "xev_battery_voltage, xev_battery_io_current, "
-        "xev_charge_station_power_type, "
+        "xev_battery_energy_remaining, xev_charge_station_power_type, "
         "xev_charge_station_communication_status, "
         "trip_xev_battery_distance_accumulated, "
         "trip_xev_battery_range_regenerated, battery_state_of_charge, "
-        "battery_voltage, outside_temperature, door_lock_status, door_status, "
+        "battery_voltage, outside_temperature, ambient_temp, door_lock_status, "
+        "door_status, "
         "hood_status, window_status, tire_pressure_system_status, "
         "tire_pressure, position, ignition_status, gear_lever_position, "
         "xev_departure_schedules_setting",

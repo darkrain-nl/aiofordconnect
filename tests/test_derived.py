@@ -6,14 +6,17 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from aiofordconnect import (
+    Departure,
     DepartureSchedules,
     Location,
     LockStatus,
     Metrics,
     OpenStatus,
     PlugStatus,
+    PreconditioningLevel,
     Telemetry,
     TirePressureSystemStatus,
+    VehicleConditioningType,
     VehicleWheel,
 )
 from aiofordconnect.models import AJAR, LOCKED, PLUGGED_IN, TIRE_PRESSURE_PROBLEM
@@ -100,6 +103,93 @@ def test_battery_power_not_reported(removed: str) -> None:
 )
 def test_charge_end_time(changes: dict[str, Any], expected: datetime | None) -> None:
     assert _metrics(**changes).charge_end_time == expected
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (
+            _status("PAUSED", xevChargeStatusOrigin="STATION"),
+            VehicleConditioningType.OFF,
+        ),
+        (
+            _status("IN_PROGRESS", xevVehicleConditioningType="CABIN_CONDITIONING"),
+            VehicleConditioningType.CABIN_CONDITIONING,
+        ),
+        (
+            _status("IN_PROGRESS", xevVehicleConditioningType="BATTERY_CONDITIONING"),
+            VehicleConditioningType.BATTERY_CONDITIONING,
+        ),
+        (
+            _status("IN_PROGRESS", xevVehicleConditioningType="UNKNOWN"),
+            VehicleConditioningType.UNKNOWN,
+        ),
+        (None, None),
+    ],
+    ids=["no_tag_is_off", "cabin", "battery", "unknown", "no_status"],
+)
+def test_vehicle_conditioning(
+    status: dict[str, str] | None, expected: VehicleConditioningType | None
+) -> None:
+    assert (
+        _metrics(xevBatteryChargeDisplayStatus=status).vehicle_conditioning is expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        (
+            {
+                "xevBatteryChargeDisplayStatus": _status(
+                    "IN_PROGRESS",
+                    xevChargerPowerType="UNKNOWN",
+                    xevVehicleConditioningType="CABIN_CONDITIONING",
+                ),
+                "ambientTemp": {"updateTime": "2026-12-18T17:09:55Z", "value": 21.5},
+            },
+            21.5,
+        ),
+        (
+            {
+                "xevBatteryChargeDisplayStatus": _status(
+                    "IN_PROGRESS", xevVehicleConditioningType="BATTERY_CONDITIONING"
+                ),
+                "ambientTemp": {"updateTime": "2026-12-18T17:09:55Z", "value": 18.0},
+            },
+            18.0,
+        ),
+        ({}, None),
+        (
+            {
+                "xevBatteryChargeDisplayStatus": _status(
+                    "IN_PROGRESS", xevVehicleConditioningType="UNRECOGNIZED"
+                ),
+            },
+            None,
+        ),
+        (
+            {
+                "xevBatteryChargeDisplayStatus": _status(
+                    "IN_PROGRESS", xevVehicleConditioningType="CABIN_CONDITIONING"
+                ),
+                "ambientTemp": None,
+            },
+            None,
+        ),
+        ({"xevBatteryChargeDisplayStatus": None}, None),
+    ],
+    ids=[
+        "cabin",
+        "battery",
+        "sample_zero_while_off",
+        "unrecognized",
+        "no_ambient_temp",
+        "no_status",
+    ],
+)
+def test_cabin_temperature(changes: dict[str, Any], expected: float | None) -> None:
+    assert _metrics(**changes).cabin_temperature == expected
 
 
 def test_tire_pressures() -> None:
@@ -197,10 +287,13 @@ def test_departures_from_sample() -> None:
         datetime(2026, 12, 17, 0, 0, tzinfo=AMSTERDAM),
         datetime(2026, 12, 24, 0, 0, tzinfo=AMSTERDAM),
     ) == [
-        datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM),
-        datetime(2026, 12, 18, 11, 0, tzinfo=AMSTERDAM),
-        datetime(2026, 12, 18, 18, 15, tzinfo=AMSTERDAM),
-        datetime(2026, 12, 22, 13, 0, tzinfo=AMSTERDAM),
+        Departure(moment, PreconditioningLevel.MEDIUM)
+        for moment in (
+            datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM),
+            datetime(2026, 12, 18, 11, 0, tzinfo=AMSTERDAM),
+            datetime(2026, 12, 18, 18, 15, tzinfo=AMSTERDAM),
+            datetime(2026, 12, 22, 13, 0, tzinfo=AMSTERDAM),
+        )
     ]
 
 
@@ -208,7 +301,12 @@ def test_departures_start_inclusive_end_exclusive() -> None:
     assert _schedules().departures(
         datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM),
         datetime(2026, 12, 18, 11, 0, tzinfo=AMSTERDAM),
-    ) == [datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM)]
+    ) == [
+        Departure(
+            datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM),
+            PreconditioningLevel.MEDIUM,
+        )
+    ]
 
 
 def test_departures_repeat_weekly() -> None:
@@ -241,7 +339,7 @@ def test_no_departures_while_feature_off() -> None:
     )
 
 
-def test_duplicate_slots_give_one_departure() -> None:
+def test_duplicate_slots_give_the_first_slots_departure() -> None:
     assert DepartureSchedules.from_dict(
         {
             "departureScheduleFeatureStatus": "ON",
@@ -257,8 +355,11 @@ def test_duplicate_slots_give_one_departure() -> None:
                                     "timeOfDay": "13:15",
                                 }
                             },
+                            "oemData": {
+                                "chrg_go_t_prcond_d_stat": {"stringValue": level}
+                            },
                         }
-                        for schedule_id in ("1", "2")
+                        for schedule_id, level in (("1", "Low"), ("2", "High"))
                     ]
                 }
             ],
@@ -266,7 +367,11 @@ def test_duplicate_slots_give_one_departure() -> None:
     ).departures(
         datetime(2026, 12, 21, tzinfo=AMSTERDAM),
         datetime(2026, 12, 22, tzinfo=AMSTERDAM),
-    ) == [datetime(2026, 12, 21, 13, 15, tzinfo=AMSTERDAM)]
+    ) == [
+        Departure(
+            datetime(2026, 12, 21, 13, 15, tzinfo=AMSTERDAM), PreconditioningLevel.LOW
+        )
+    ]
 
 
 @pytest.mark.parametrize(
@@ -282,7 +387,7 @@ def test_departures_agree_with_next_departure(now: datetime) -> None:
     assert _schedules().next_departure(now) == next(
         departure
         for departure in _schedules().departures(now, now + timedelta(days=8))
-        if departure > now
+        if departure.time > now
     )
 
 
@@ -362,6 +467,7 @@ def test_reports() -> None:
         "xev_battery_maximum_range": 1,
         "xev_battery_voltage": 1,
         "xev_battery_io_current": 1,
+        "xev_battery_energy_remaining": 1,
         "xev_charge_station_power_type": 1,
         "xev_charge_station_communication_status": 1,
         "trip_xev_battery_distance_accumulated": 1,
@@ -370,6 +476,7 @@ def test_reports() -> None:
         "battery_voltage": 1,
         "odometer": 1,
         "outside_temperature": 1,
+        "ambient_temp": 1,
         "door_lock_status": 2,
         "door_status": 6,
         "hood_status": 1,
