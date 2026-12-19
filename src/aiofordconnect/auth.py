@@ -13,6 +13,7 @@ from .exceptions import (
     FordConnectConnectionError,
     FordConnectError,
     FordConnectRateLimitError,
+    FordConnectServerError,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -58,6 +59,10 @@ class AbstractAuth(ABC):
                     raise FordConnectAuthenticationError(await response.text())
                 if response.status == HTTPStatus.TOO_MANY_REQUESTS:
                     raise FordConnectRateLimitError(await _log_rate_limit(response))
+                if response.status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+                    raise FordConnectServerError(
+                        f"{response.status}: {await response.text()}"
+                    )
                 if not response.ok:
                     raise FordConnectError(
                         f"{response.status}: {await response.text()}"

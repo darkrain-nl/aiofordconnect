@@ -66,9 +66,9 @@ asyncio.run(main())
 ```
 
 Errors are `FordConnectAuthenticationError` (401 or 403),
-`FordConnectRateLimitError` (429), `FordConnectConnectionError` (network or
-timeout) and `FordConnectError` for anything else, including a response the
-models cannot read.
+`FordConnectRateLimitError` (429), `FordConnectServerError` (5xx),
+`FordConnectConnectionError` (network or timeout) and `FordConnectError` for
+anything else, including a response the models cannot read.
 
 ## Debug logging
 
