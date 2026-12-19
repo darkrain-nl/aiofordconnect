@@ -8,6 +8,7 @@ from .exceptions import (
     FordConnectConnectionError,
     FordConnectError,
     FordConnectRateLimitError,
+    FordConnectServerError,
 )
 from .features import Feature, supported_features, supported_wheels
 from .models import (
@@ -67,6 +68,7 @@ __all__ = [
     "FordConnectConnectionError",
     "FordConnectError",
     "FordConnectRateLimitError",
+    "FordConnectServerError",
     "FordEnum",
     "GearLeverPosition",
     "IgnitionStatus",

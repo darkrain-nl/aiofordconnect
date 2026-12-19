@@ -13,6 +13,7 @@ from aiofordconnect import (
     FordConnectConnectionError,
     FordConnectError,
     FordConnectRateLimitError,
+    FordConnectServerError,
     GearLeverPosition,
     IgnitionStatus,
     LockStatus,
@@ -156,7 +157,9 @@ def test_telemetry_battery_station_trip_and_drive() -> None:
         (401, FordConnectAuthenticationError),
         (403, FordConnectAuthenticationError),
         (429, FordConnectRateLimitError),
-        (500, FordConnectError),
+        (404, FordConnectError),
+        (500, FordConnectServerError),
+        (503, FordConnectServerError),
     ],
 )
 async def test_http_errors(
@@ -167,8 +170,22 @@ async def test_http_errors(
 ) -> None:
     api.reply("telemetry", '{"message": "nope"}', status)
 
-    with pytest.raises(error, match="nope"):
+    with pytest.raises(error, match="nope") as err:
         await client.async_get_telemetry()
+
+    assert type(err.value) is error
+
+
+@pytest.mark.parametrize("status", [404, 500, 503])
+async def test_http_error_message(
+    client: FordConnect, api: FakeApi, status: int
+) -> None:
+    api.reply("telemetry", '{"message": "nope"}', status)
+
+    with pytest.raises(FordConnectError) as err:
+        await client.async_get_telemetry()
+
+    assert str(err.value) == f'{status}: {{"message": "nope"}}'
 
 
 async def test_connection_error() -> None:

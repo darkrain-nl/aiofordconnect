@@ -15,3 +15,7 @@ class FordConnectAuthenticationError(FordConnectError):
 
 class FordConnectRateLimitError(FordConnectError):
     """Raised when the API rate limit is exceeded."""
+
+
+class FordConnectServerError(FordConnectError):
+    """Raised when the API fails on its side."""
