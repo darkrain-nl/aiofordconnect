@@ -8,15 +8,19 @@ from aiofordconnect import (
     ChargeStationCommunicationStatus,
     ChargeStationPowerType,
     DayOfWeek,
+    Departure,
+    DepartureSchedule,
     DepartureSchedules,
     GearLeverPosition,
     IgnitionStatus,
     OnOffStatus,
     PlugStatus,
+    PreconditioningLevel,
     Telemetry,
     Trip,
     TripProgress,
     Vehicle,
+    VehicleConditioningType,
     Window,
 )
 
@@ -55,6 +59,8 @@ def _schedules(*slots: dict[str, object], feature: str = "ON") -> DepartureSched
         IgnitionStatus,
         GearLeverPosition,
         TripProgress,
+        VehicleConditioningType,
+        PreconditioningLevel,
     ],
 )
 def test_unknown_enum_value_is_unrecognized(enum: type[StrEnum]) -> None:
@@ -102,7 +108,9 @@ def test_next_departure_from_sample() -> None:
 
     assert schedules.next_departure(
         datetime(2026, 12, 16, 18, 0, tzinfo=AMSTERDAM)
-    ) == datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM)
+    ) == Departure(
+        datetime(2026, 12, 17, 18, 50, tzinfo=AMSTERDAM), PreconditioningLevel.MEDIUM
+    )
 
 
 @pytest.mark.parametrize(
@@ -124,21 +132,18 @@ def test_next_departure_from_sample() -> None:
     ids=["later_today", "slot_now_is_past", "wraps_past_sunday"],
 )
 def test_next_departure(now: datetime, expected: datetime) -> None:
-    assert (
-        _schedules(
-            _slot("TUESDAY", "13:00"),
-            _slot("FRIDAY", "11:00"),
-            _slot("FRIDAY", "18:15"),
-            _slot("SUNDAY", "09:00", status="OFF"),
-        ).next_departure(now)
-        == expected
-    )
+    assert _schedules(
+        _slot("TUESDAY", "13:00"),
+        _slot("FRIDAY", "11:00"),
+        _slot("FRIDAY", "18:15"),
+        _slot("SUNDAY", "09:00", status="OFF"),
+    ).next_departure(now) == Departure(expected, None)
 
 
 def test_next_departure_next_week_same_day() -> None:
     assert _schedules(_slot("FRIDAY", "11:00")).next_departure(
         datetime(2026, 12, 18, 12, 0, tzinfo=AMSTERDAM)
-    ) == datetime(2026, 12, 25, 11, 0, tzinfo=AMSTERDAM)
+    ) == Departure(datetime(2026, 12, 25, 11, 0, tzinfo=AMSTERDAM), None)
 
 
 def test_next_departure_keeps_wall_time_across_dst() -> None:
@@ -146,10 +151,13 @@ def test_next_departure_keeps_wall_time_across_dst() -> None:
         datetime(2027, 3, 24, 8, 0, tzinfo=AMSTERDAM)
     )
 
-    assert departure == datetime(2027, 3, 29, 7, 30, tzinfo=AMSTERDAM)
     assert departure is not None
-    assert departure.utcoffset() == datetime(2027, 3, 29, tzinfo=AMSTERDAM).utcoffset()
-    assert departure.time() == time(7, 30)
+    assert departure.time == datetime(2027, 3, 29, 7, 30, tzinfo=AMSTERDAM)
+    assert (
+        departure.time.utcoffset()
+        == datetime(2027, 3, 29, tzinfo=AMSTERDAM).utcoffset()
+    )
+    assert departure.time.time() == time(7, 30)
 
 
 @pytest.mark.parametrize(
@@ -173,6 +181,58 @@ def test_no_next_departure(schedules: DepartureSchedules) -> None:
         schedules.next_departure(datetime(2026, 12, 18, 10, 0, tzinfo=AMSTERDAM))
         is None
     )
+
+
+@pytest.mark.parametrize(
+    ("oem_data", "expected"),
+    [
+        (
+            {"chrg_go_t_prcond_d_stat": {"stringValue": "High"}},
+            PreconditioningLevel.HIGH,
+        ),
+        ({"chrg_go_t_prcond_d_stat": {"stringValue": "Off"}}, PreconditioningLevel.OFF),
+        (
+            {"chrg_go_t_prcond_d_stat": {"stringValue": "Turbo"}},
+            PreconditioningLevel.UNRECOGNIZED,
+        ),
+        ({"other_key": {"stringValue": "x"}}, None),
+        (None, None),
+    ],
+    ids=["high", "off", "unrecognized", "other_oem_data", "no_oem_data"],
+)
+def test_slot_preconditioning(
+    oem_data: dict[str, object] | None, expected: PreconditioningLevel | None
+) -> None:
+    assert (
+        DepartureSchedule.from_dict(
+            _slot("MONDAY", "07:30")
+            if oem_data is None
+            else {**_slot("MONDAY", "07:30"), "oemData": oem_data}
+        ).preconditioning
+        is expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("schedules", "expected"),
+    [
+        (
+            _schedules(
+                _slot("MONDAY", "07:30"),
+                {
+                    **_slot("TUESDAY", "07:30", status="OFF"),
+                    "oemData": {"chrg_go_t_prcond_d_stat": {"stringValue": "Low"}},
+                },
+            ),
+            True,
+        ),
+        (_schedules(_slot("MONDAY", "07:30")), False),
+        (_schedules(), False),
+    ],
+    ids=["one_slot_reports", "none_report", "no_slots"],
+)
+def test_reports_preconditioning(schedules: DepartureSchedules, expected: bool) -> None:
+    assert schedules.reports_preconditioning is expected
 
 
 def test_feature_status_defaults_to_unknown() -> None:

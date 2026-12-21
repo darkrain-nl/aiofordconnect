@@ -50,6 +50,26 @@ class ChargeDisplayStatus(FordEnum):
     UNRECOGNIZED = "UNRECOGNIZED"
 
 
+class VehicleConditioningType(FordEnum):
+    """What the vehicle conditions; OFF is ours, for Ford's missing tag."""
+
+    UNKNOWN = "UNKNOWN"
+    OFF = "OFF"
+    CABIN_CONDITIONING = "CABIN_CONDITIONING"
+    BATTERY_CONDITIONING = "BATTERY_CONDITIONING"
+    UNRECOGNIZED = "UNRECOGNIZED"
+
+
+class PreconditioningLevel(FordEnum):
+    """How strongly the vehicle preconditions before a departure."""
+
+    HIGH = "High"
+    MEDIUM = "Medium"
+    LOW = "Low"
+    OFF = "Off"
+    UNRECOGNIZED = "UNRECOGNIZED"
+
+
 class PlugStatus(FordEnum):
     """Whether a charging cable is plugged in."""
 
@@ -265,6 +285,15 @@ class Metric[T](DataClassDictMixin):
 
 
 @dataclass
+class ChargeDisplay(Metric[ChargeDisplayStatus]):
+    """Charging state; Ford tags it only while the vehicle conditions."""
+
+    xev_vehicle_conditioning_type: Annotated[
+        VehicleConditioningType, Alias("xevVehicleConditioningType")
+    ] = VehicleConditioningType.OFF
+
+
+@dataclass
 class DoorLock(Metric[LockStatus]):
     """Lock state of one door, or of all doors together."""
 
@@ -385,29 +414,67 @@ class Schedule(DataClassDictMixin):
 
 
 @dataclass
+class PreconditioningSetting(DataClassDictMixin):
+    """Preconditioning level as Ford wraps it in OEM data."""
+
+    string_value: Annotated[PreconditioningLevel, Alias("stringValue")]
+
+
+@dataclass
+class DepartureOemData(DataClassDictMixin):
+    """Ford's vehicle specific settings of a departure slot."""
+
+    preconditioning: Annotated[
+        PreconditioningSetting | None, Alias("chrg_go_t_prcond_d_stat")
+    ] = None
+
+
+@dataclass(frozen=True)
+class Departure:
+    """A departure with the preconditioning set for it."""
+
+    time: datetime
+    preconditioning: PreconditioningLevel | None
+
+
+@dataclass
 class DepartureSchedule(DataClassDictMixin):
     """One departure slot set in the FordPass app."""
 
     schedule_id: Annotated[str, Alias("scheduleId")]
     schedule_status: Annotated[OnOffStatus, Alias("scheduleStatus")]
     schedule: Schedule
+    oem_data: Annotated[DepartureOemData, Alias("oemData")] = field(
+        default_factory=DepartureOemData
+    )
 
-    def next_departure(self, now: datetime) -> datetime | None:
+    @property
+    def preconditioning(self) -> PreconditioningLevel | None:
+        """Return the slot's preconditioning level, None if not reported."""
+        if (setting := self.oem_data.preconditioning) is None:
+            return None
+        return setting.string_value
+
+    def next_departure(self, now: datetime) -> Departure | None:
         """Return this slot's next departure, None if it is off."""
         if (
             self.schedule_status is not OnOffStatus.ON
             or self.schedule.weekly_schedule is None
         ):
             return None
-        return self.schedule.weekly_schedule.next_occurrence(now)
+        return Departure(
+            self.schedule.weekly_schedule.next_occurrence(now), self.preconditioning
+        )
 
-    def _departures(self, start: datetime, end: datetime) -> Iterator[datetime]:
+    def _departures(self, start: datetime, end: datetime) -> Iterator[Departure]:
         """Yield this slot's departures from start up to end."""
         if (
-            self.schedule_status is OnOffStatus.ON
-            and self.schedule.weekly_schedule is not None
+            self.schedule_status is not OnOffStatus.ON
+            or self.schedule.weekly_schedule is None
         ):
-            yield from self.schedule.weekly_schedule.occurrences(start, end)
+            return
+        for occurrence in self.schedule.weekly_schedule.occurrences(start, end):
+            yield Departure(occurrence, self.preconditioning)
 
 
 @dataclass
@@ -430,7 +497,14 @@ class DepartureSchedules(DataClassDictMixin):
         list[DepartureLocation], Alias("departureLocations")
     ] = field(default_factory=list)
 
-    def next_departure(self, now: datetime) -> datetime | None:
+    @property
+    def reports_preconditioning(self) -> bool:
+        """Return whether any slot reports a preconditioning level."""
+        return any(
+            schedule.preconditioning is not None for schedule in self._schedules()
+        )
+
+    def next_departure(self, now: datetime) -> Departure | None:
         """Return the next departure; now must be in the car's time zone."""
         if self.feature_status is not OnOffStatus.ON:
             return None
@@ -440,20 +514,19 @@ class DepartureSchedules(DataClassDictMixin):
                 for schedule in self._schedules()
                 if (departure := schedule.next_departure(now)) is not None
             ),
+            key=_departure_time,
             default=None,
         )
 
-    def departures(self, start: datetime, end: datetime) -> list[datetime]:
-        """Return each departure from start up to end, deduplicated, sorted."""
+    def departures(self, start: datetime, end: datetime) -> list[Departure]:
+        """Return departures from start up to end; first slot wins a tie."""
         if self.feature_status is not OnOffStatus.ON:
             return []
-        return sorted(
-            {
-                departure
-                for schedule in self._schedules()
-                for departure in schedule._departures(start, end)
-            }
-        )
+        by_time: dict[datetime, Departure] = {}
+        for schedule in self._schedules():
+            for departure in schedule._departures(start, end):
+                by_time.setdefault(departure.time, departure)
+        return sorted(by_time.values(), key=_departure_time)
 
     def _schedules(self) -> Iterator[DepartureSchedule]:
         """Yield the slots of every departure location."""
@@ -479,7 +552,7 @@ class Metrics(DataClassDictMixin):
     ] = None
     xev_battery_range: Annotated[Metric[float] | None, Alias("xevBatteryRange")] = None
     xev_battery_charge_display_status: Annotated[
-        Metric[ChargeDisplayStatus] | None, Alias("xevBatteryChargeDisplayStatus")
+        ChargeDisplay | None, Alias("xevBatteryChargeDisplayStatus")
     ] = None
     xev_plug_charger_status: Annotated[
         Metric[PlugStatus] | None, Alias("xevPlugChargerStatus")
@@ -508,6 +581,9 @@ class Metrics(DataClassDictMixin):
     xev_battery_io_current: Annotated[
         Metric[float] | None, Alias("xevBatteryIoCurrent")
     ] = None
+    xev_battery_energy_remaining: Annotated[
+        Metric[float] | None, Alias("xevBatteryEnergyRemaining")
+    ] = None
     xev_charge_station_power_type: Annotated[
         Metric[ChargeStationPowerType] | None, Alias("xevChargeStationPowerType")
     ] = None
@@ -529,6 +605,7 @@ class Metrics(DataClassDictMixin):
     outside_temperature: Annotated[
         Metric[float] | None, Alias("outsideTemperature")
     ] = None
+    ambient_temp: Annotated[Metric[float] | None, Alias("ambientTemp")] = None
     door_lock_status: Annotated[list[DoorLock], Alias("doorLockStatus")] = field(
         default_factory=list
     )
@@ -579,6 +656,7 @@ class Metrics(DataClassDictMixin):
             "xev_battery_maximum_range": _listed(self.xev_battery_maximum_range),
             "xev_battery_voltage": _listed(self.xev_battery_voltage),
             "xev_battery_io_current": _listed(self.xev_battery_io_current),
+            "xev_battery_energy_remaining": _listed(self.xev_battery_energy_remaining),
             "xev_charge_station_power_type": _listed(
                 self.xev_charge_station_power_type
             ),
@@ -595,6 +673,7 @@ class Metrics(DataClassDictMixin):
             "battery_voltage": _listed(self.battery_voltage),
             "odometer": _listed(self.odometer),
             "outside_temperature": _listed(self.outside_temperature),
+            "ambient_temp": _listed(self.ambient_temp),
             "door_lock_status": list(self.door_lock_status),
             "door_status": list(self.door_status),
             "hood_status": _listed(self.hood_status),
@@ -639,6 +718,23 @@ class Metrics(DataClassDictMixin):
         ):
             return None
         return remaining.update_time + timedelta(minutes=remaining.value)
+
+    @property
+    def vehicle_conditioning(self) -> VehicleConditioningType | None:
+        """Return what the vehicle conditions, None if not reported."""
+        if (status := self.xev_battery_charge_display_status) is None:
+            return None
+        return status.xev_vehicle_conditioning_type
+
+    @property
+    def cabin_temperature(self) -> float | None:
+        """Return the cabin temperature; Ford reports 0.0 when not in use."""
+        if (
+            self.vehicle_conditioning not in CONDITIONING
+            or (temperature := self.ambient_temp) is None
+        ):
+            return None
+        return temperature.value
 
     @property
     def hood_open(self) -> bool | None:
@@ -706,6 +802,10 @@ class Metrics(DataClassDictMixin):
         )
 
 
+CONDITIONING = {
+    VehicleConditioningType.CABIN_CONDITIONING,
+    VehicleConditioningType.BATTERY_CONDITIONING,
+}
 LOCKED: dict[LockStatus, bool | None] = {
     LockStatus.UNKNOWN: None,
     LockStatus.LOCKED: True,
@@ -741,6 +841,11 @@ TIRE_PRESSURE_PROBLEM: dict[TirePressureSystemStatus, bool | None] = {
 def _listed(metric: Metric[Any] | None) -> list[Metric[Any]]:
     """Return a single optional metric as a list of reports."""
     return [] if metric is None else [metric]
+
+
+def _departure_time(departure: Departure) -> datetime:
+    """Return the time to order departures by."""
+    return departure.time
 
 
 def _any(states: Iterable[bool | None]) -> bool | None:
